@@ -1,11 +1,112 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 
+import AppButton from '@/components/AppButton.vue'
+import AppDialog from '@/components/AppDialog.vue'
+import AppField from '@/components/AppField.vue'
 import { api } from '@/lib/api'
+import { useAuth } from '@/stores/auth'
+
+const auth = useAuth()
 
 const venues = ref([])
 const loading = ref(true)
 const loadError = ref('')
+
+const editing = ref(null)
+const saving = ref(false)
+const formError = ref('')
+const fieldErrors = ref({})
+
+const impersonating = ref(null)
+const reason = ref('')
+const handoff = ref(null)
+const impError = ref('')
+
+const ADMIN_URL = import.meta.env.VITE_ADMIN_URL || 'http://localhost:5173'
+
+async function load() {
+  loading.value = true
+  loadError.value = ''
+  try {
+    venues.value = await api('/platform/venues/')
+  } catch (e) {
+    loadError.value = e.message
+  } finally {
+    loading.value = false
+  }
+}
+
+function edit(venue) {
+  formError.value = ''
+  fieldErrors.value = {}
+  editing.value = venue
+    ? { ...venue }
+    : { id: null, name: '', city: '', address: '', phone: '', description: '' }
+}
+
+async function save() {
+  saving.value = true
+  formError.value = ''
+  fieldErrors.value = {}
+  const v = editing.value
+  const body = {
+    name: v.name,
+    city: v.city,
+    address: v.address,
+    phone: v.phone,
+    description: v.description,
+  }
+  try {
+    await api(v.id ? `/platform/venues-manage/${v.id}/` : '/platform/venues-manage/', {
+      method: v.id ? 'PATCH' : 'POST',
+      body,
+    })
+    editing.value = null
+    await load()
+  } catch (e) {
+    fieldErrors.value = e.fields || {}
+    formError.value = e.message
+  } finally {
+    saving.value = false
+  }
+}
+
+async function setActive(venue, active) {
+  await api(
+    active
+      ? `/platform/venues-manage/${venue.id}/activate/`
+      : `/platform/venues-manage/${venue.id}/`,
+    { method: active ? 'POST' : 'DELETE' },
+  )
+  await load()
+}
+
+function askImpersonate(venue) {
+  impersonating.value = venue
+  reason.value = ''
+  handoff.value = null
+  impError.value = ''
+}
+
+async function startImpersonation() {
+  impError.value = ''
+  try {
+    handoff.value = await api('/platform/impersonate/', {
+      method: 'POST',
+      body: { venue: impersonating.value.id, reason: reason.value },
+    })
+  } catch (e) {
+    impError.value = e.message
+  }
+}
+
+/** Hand the short-lived token to the venue admin panel in a new tab. */
+function openAdminPanel() {
+  const url = `${ADMIN_URL}/login?impersonate=${encodeURIComponent(handoff.value.access)}`
+  window.open(url, '_blank', 'noopener')
+  impersonating.value = null
+}
 
 const totals = computed(() => ({
   venues: venues.value.length,
@@ -14,21 +115,18 @@ const totals = computed(() => ({
   staff: venues.value.reduce((n, v) => n + v.staff_count, 0),
 }))
 
-onMounted(async () => {
-  try {
-    venues.value = await api('/platform/venues/')
-  } catch (e) {
-    loadError.value = e.message
-  } finally {
-    loading.value = false
-  }
-})
+onMounted(load)
 </script>
 
 <template>
   <section>
-    <h1>Venues</h1>
-    <p class="sub">Every venue on the platform, active or not.</p>
+    <div class="ops-bar">
+      <div class="grow">
+        <h1 class="ops-h1">Venues</h1>
+        <p class="ops-sub">Every venue on the platform, active or not.</p>
+      </div>
+      <AppButton @click="edit(null)">Add venue</AppButton>
+    </div>
 
     <p v-if="loadError" class="alert" role="alert">{{ loadError }}</p>
     <div v-else-if="loading" class="skeleton" role="status" aria-label="Loading venues" />
@@ -62,6 +160,7 @@ onMounted(async () => {
             <th scope="col" class="num">Courts</th>
             <th scope="col" class="num">Staff</th>
             <th scope="col" class="num">Upcoming</th>
+            <th scope="col" class="act">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -75,24 +174,101 @@ onMounted(async () => {
             <td class="num mono">{{ v.court_count }}</td>
             <td class="num mono">{{ v.staff_count }}</td>
             <td class="num mono">{{ v.upcoming_bookings }}</td>
+            <td class="act">
+              <AppButton variant="secondary" @click="edit(v)">Edit</AppButton>
+              <AppButton
+                v-if="auth.canSeeRevenue && v.is_active"
+                variant="ghost"
+                @click="askImpersonate(v)"
+              >
+                Act as
+              </AppButton>
+              <AppButton variant="ghost" @click="setActive(v, !v.is_active)">
+                {{ v.is_active ? 'Suspend' : 'Restore' }}
+              </AppButton>
+            </td>
           </tr>
         </tbody>
       </table>
     </template>
+    <AppDialog
+      :open="!!editing"
+      :title="editing?.id ? 'Edit venue' : 'Add venue'"
+      @update:open="(v) => !v && (editing = null)"
+    >
+      <form v-if="editing" novalidate @submit.prevent="save">
+        <AppField
+          v-model="editing.name"
+          label="Name"
+          placeholder="Dhanyentari Futsal"
+          :error="fieldErrors.name?.[0] || ''"
+          required
+        />
+        <AppField v-model="editing.city" label="City" :error="fieldErrors.city?.[0] || ''" />
+        <AppField v-model="editing.address" label="Address" />
+        <AppField v-model="editing.phone" label="Phone" type="tel" />
+        <AppField v-model="editing.description" label="Description" />
+
+        <p v-if="formError" class="ops-alert" role="alert">{{ formError }}</p>
+        <AppButton type="submit" :loading="saving">Save venue</AppButton>
+      </form>
+    </AppDialog>
+
+    <AppDialog
+      :open="!!impersonating"
+      title="Act as this venue"
+      @update:open="(v) => !v && (impersonating = null)"
+    >
+      <template v-if="impersonating">
+        <template v-if="!handoff">
+          <p class="detail">
+            You will open {{ impersonating.name }}'s own admin panel as its owner, to fix
+            something on their behalf. The session lasts 30 minutes, cannot be extended,
+            and everything you do is recorded against your name.
+          </p>
+          <form novalidate @submit.prevent="startImpersonation">
+            <AppField
+              v-model="reason"
+              label="Why"
+              placeholder="Owner cannot cancel a booking"
+              hint="Recorded in the activity log."
+            />
+            <p v-if="impError" class="ops-alert" role="alert">{{ impError }}</p>
+            <AppButton type="submit">Continue</AppButton>
+          </form>
+        </template>
+
+        <template v-else>
+          <p class="detail">
+            Ready to act as <strong>{{ handoff.acting_as.name }}</strong>.
+            Expires in {{ Math.round(handoff.expires_in / 60) }} minutes.
+          </p>
+          <AppButton @click="openAdminPanel">Open their admin panel</AppButton>
+        </template>
+      </template>
+    </AppDialog>
   </section>
 </template>
 
 <style scoped>
-h1 {
-  margin: 0;
-  font-size: 22px;
-  letter-spacing: -0.02em;
+form {
+  display: grid;
+  gap: 14px;
 }
 
-.sub {
-  margin: 3px 0 24px;
+form :deep(.btn) {
+  width: 100%;
+}
+
+.act :deep(.btn) {
+  padding: 6px 10px;
+  font-size: 12.5px;
+}
+
+.detail {
+  margin: 0 0 14px;
   font-size: 13.5px;
-  color: var(--ink-2);
+  line-height: 1.6;
 }
 
 .totals {

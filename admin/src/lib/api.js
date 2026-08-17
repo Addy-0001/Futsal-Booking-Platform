@@ -21,6 +21,11 @@ export const tokens = {
     localStorage.removeItem(ACCESS)
     localStorage.removeItem(REFRESH)
   },
+  /** An impersonation session: access only, so it expires and cannot renew. */
+  setImpersonation(access) {
+    localStorage.setItem(ACCESS, access)
+    localStorage.removeItem(REFRESH)
+  },
 }
 
 export class ApiError extends Error {

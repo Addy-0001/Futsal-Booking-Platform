@@ -20,14 +20,29 @@ Design system: `claude-cowork/design-system.md`, tokens in `claude-cowork/design
 ## Conventions
 
 - One feature at a time, across all four surfaces, then marked done in `features.md`.
-- Backend is source of truth. Admin writes, frontend reads, superadmin oversees.
+- Backend is source of truth. Admin writes, frontend reads, superadmin governs.
 - `ponytail` mode is active: stdlib/native first, shortest working diff, no speculative
   abstraction. Deliberate shortcuts carry a `ponytail:` comment naming the ceiling.
 - Client-side permission checks are UX only. The API re-checks every call.
 
+### Standing instruction: the superadmin panel replaces Django admin
+
+**Django admin is not used on this project.** `superadmin/` is the only administrative
+surface, and it must be strictly more capable than Django admin ever was. The target is
+WHMCS-for-WHM/cPanel: a platform operator can do anything and everything from this panel.
+
+Practically, for every feature from here on:
+
+- Ship the superadmin management surface **in the same pass** as the backend, not later.
+- When adding a model, ask: can a platform admin create, edit, and delete this from the
+  superadmin panel? If the only answer is "in Django admin", the feature is not done.
+- Anything a venue owner can do at their venue, a platform admin can do on their behalf.
+- Destructive and cross-tenant actions are audited, because one operator acting on
+  someone else's venue is exactly what needs a paper trail.
+
 ## Status
 
-**Phase:** F03 complete across all four surfaces. Awaiting F04.
+**Phase:** F04 phase 1 done (foundation + core operator screens). Phases 2-3 remain.
 
 ### Done
 
@@ -36,6 +51,8 @@ Design system: `claude-cowork/design-system.md`, tokens in `claude-cowork/design
 - [x] **F01 Authentication and Authorization** — all four surfaces
 - [x] **F02 Venue and court system** — all four surfaces
 - [x] **F03 Pricing and payments** — all four surfaces
+- [x] **F04 phase 1** — audit log, impersonation, support tickets, venue lifecycle,
+      plus People / Support / Activity screens. **Django admin removed entirely.**
 - [x] Seed data per feature: `manage.py seed`, documented in `claude-cowork/data/`
 
 ### Not done
@@ -47,7 +64,12 @@ Design system: `claude-cowork/design-system.md`, tokens in `claude-cowork/design
 
 ### Next step
 
-Waiting on F04 in `features.md`.
+**F04 phase 2:** bespoke superadmin screens for the models that still have none.
+Courts, opening hours, sports, bookings, blocked slots, price rules, holidays and
+payments are all API-complete but only manageable from the venue admin panel, which
+means a platform operator cannot fix them for a venue without impersonating first.
+
+**F04 phase 3:** refunds and adjustments, bulk actions, cross-venue search.
 
 Known gaps worth closing early:
 
@@ -111,6 +133,30 @@ New permission codes: `payment.record` (owner, manager, staff), `pricing.manage`
 Court trees: a booking consumes its court, that court's ancestors, and its descendants.
 Never its siblings. All conflict decisions route through `apps/bookings/services.py`, so
 the admin grid, the public picker, and the seed all agree.
+
+## Platform operations
+
+```
+GET  /api/platform/users/                 full CRUD, ?q= &role= &venue= &active=
+POST /api/platform/users/{id}/set-password/
+GET  /api/platform/memberships/           venue staff and roles
+GET  /api/platform/venues-manage/         venue CRUD + lifecycle
+POST /api/platform/venues-manage/{id}/activate/
+POST /api/platform/venues-manage/{id}/assign-owner/   phone, full_name
+POST /api/platform/impersonate/           user or venue, reason
+GET  /api/platform/audit/                 read-only, ?venue= &actor= &action=
+GET  /api/tickets/                        operators see all, others see their own
+POST /api/tickets/{id}/reply/             is_internal for operator-only notes
+```
+
+Deleting a user or venue **deactivates** rather than destroys, because both own
+bookings and money. Every platform write lands in the audit log with a field-level diff.
+
+Impersonation issues a 30-minute access token and **no refresh token**, so the session
+expires on its own. It authenticates as the target user, so it carries their permissions
+and not the operator's: an impersonated session gets 403 on `/api/platform/*`. Actions
+taken while impersonating record `actor` as the venue user and `on_behalf_of` as the
+operator, so the trail always names who really did it.
 
 ## Auth reference
 

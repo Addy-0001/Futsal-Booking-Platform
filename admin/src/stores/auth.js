@@ -3,11 +3,21 @@ import { computed, ref } from 'vue'
 
 import { api, tokens } from '@/lib/api'
 
+/** Read the impersonation claim without pulling in a JWT library. */
+function claims(token) {
+  try {
+    return JSON.parse(atob(token.split('.')[1]))
+  } catch {
+    return {}
+  }
+}
+
 export const useAuth = defineStore('auth', () => {
   const user = ref(null)
   const ready = ref(false)
   const activeVenueId = ref(Number(localStorage.getItem('booksal.venue')) || null)
 
+  const impersonatedBy = ref(null)
   const memberships = computed(() => user.value?.memberships ?? [])
   const isAuthenticated = computed(() => !!user.value)
   const activeVenue = computed(
@@ -25,10 +35,20 @@ export const useAuth = defineStore('auth', () => {
     localStorage.setItem('booksal.venue', String(id))
   }
 
+  /** Accept a handoff token from the platform panel, once, then clean the URL. */
+  function acceptImpersonation(token) {
+    tokens.setImpersonation(token)
+    impersonatedBy.value = claims(token).imp_by_name || 'a platform operator'
+  }
+
   async function load() {
     if (!tokens.access && !tokens.refresh) {
       ready.value = true
       return
+    }
+    if (tokens.access) {
+      const c = claims(tokens.access)
+      impersonatedBy.value = c.imp_by ? c.imp_by_name || 'a platform operator' : null
     }
     try {
       user.value = await api('/auth/me/')
@@ -67,6 +87,8 @@ export const useAuth = defineStore('auth', () => {
   return {
     user,
     ready,
+    impersonatedBy,
+    acceptImpersonation,
     memberships,
     isAuthenticated,
     activeVenue,

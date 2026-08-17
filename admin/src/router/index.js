@@ -53,6 +53,14 @@ const router = createRouter({
 
 router.beforeEach(async (to) => {
   const auth = useAuth()
+
+  // Handoff from the platform panel: swap the token in before resolving the user.
+  if (to.query.impersonate) {
+    auth.acceptImpersonation(to.query.impersonate)
+    await auth.load()
+    return { name: 'schedule', replace: true }
+  }
+
   if (!auth.ready) await auth.load()
 
   if (to.meta.public) {

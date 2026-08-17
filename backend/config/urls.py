@@ -1,10 +1,13 @@
 from django.conf import settings
-from django.conf.urls.static import static
-from django.contrib import admin
 from django.urls import include, path
 
+from django.conf.urls.static import static
+
+# Django admin is deliberately not routed. The superadmin panel is the only
+# administrative surface on this project, so anything manageable must be
+# reachable through the API below. See claude-cowork/cowork.md.
 urlpatterns = [
-    path("admin/", admin.site.urls),
     path("api/auth/", include("apps.accounts.urls")),
     path("api/", include("apps.venues.urls")),
+    path("api/", include("apps.platformops.urls")),
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

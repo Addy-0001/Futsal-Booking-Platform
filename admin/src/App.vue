@@ -29,6 +29,12 @@ async function signOut() {
   <div v-if="!auth.ready" class="boot" role="status" aria-label="Loading" />
 
   <template v-else>
+    <p v-if="auth.impersonatedBy && auth.isAuthenticated" class="acting" role="status">
+      You are acting as <strong>{{ auth.user.full_name || auth.user.phone }}</strong>,
+      authorised by {{ auth.impersonatedBy }}. Everything you do here is recorded.
+      <button type="button" @click="signOut">Stop</button>
+    </p>
+
     <header v-if="chrome">
       <RouterLink to="/" class="mark">Booksal</RouterLink>
 
@@ -64,6 +70,31 @@ async function signOut() {
 .boot {
   min-height: 100dvh;
   background: var(--surface-2);
+}
+
+/* Impossible to miss on purpose: acting as someone else should never feel
+   like a normal session. */
+.acting {
+  margin: 0;
+  padding: 9px 20px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.acting button {
+  margin-left: auto;
+  padding: 4px 12px;
+  border: 1px solid currentColor;
+  border-radius: var(--r-sm);
+  background: none;
+  color: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
 }
 
 header {

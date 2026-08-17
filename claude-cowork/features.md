@@ -88,3 +88,30 @@ higher rate so a venue never undercharges by accident.
 
 **Deferred:** no payment gateway, by design. Nothing here moves money; it records what
 staff say they took, which is what makes cash-up possible without becoming an aggregator.
+
+## F04 - Superadmin as the only admin surface
+
+Standing instruction, not just a feature: Django admin is not used on this project. The
+superadmin panel must be strictly more capable than Django admin, targeting WHMCS-level
+control. Bespoke screens per model, not a generic CRUD grid.
+
+Built in phases so partial progress is legible:
+
+**Phase 1 - foundation (backend)** `[x]` done 2026-08-17
+- Audit log: who changed what, when, before and after. Every cross-tenant write recorded.
+- Impersonation: open a venue's admin panel as its owner. Short-lived, no refresh, audited.
+- Support tickets: threaded, from venues and players, with status, assignment, internal notes.
+- Venue lifecycle: draft, active, suspended, plus platform commission.
+
+Also shipped in phase 1: **Django admin deleted** (`django.contrib.admin` removed from
+`INSTALLED_APPS`, `/admin/` returns 404), plus the People, Support and Activity screens
+and an audited "act as this venue" flow with a hard-to-miss banner in the venue panel.
+
+**Phase 2 - bespoke screens, one per model** `[ ]`
+Users, memberships, venues, opening hours, sports, courts, bookings, blocked slots,
+price rules, holidays, payments, tickets, audit log.
+
+**Phase 3 - operator workflows** `[ ]`
+Refunds and adjustments, bulk actions, cross-venue search, saved views.
+
+**Definition of done:** nothing on this platform is manageable only through Django admin.
