@@ -79,8 +79,8 @@ Known gaps worth closing early:
   rows in place; there is no negative entry or refund state.
 - Venues have an `image` field driving the OG tag, but nothing uploads one. The venue
   cards fall back to a monogram tile.
-- Opening hours can only be edited in the Django admin. There is no UI for them yet,
-  and `venue.manage` exists but nothing consumes it.
+- Opening hours have no UI at all now that Django admin is gone. `venue.manage` exists
+  but nothing consumes it. This is the most urgent phase 2 screen.
 
 ## Seed data
 
@@ -183,7 +183,8 @@ Access token 30 min, refresh 30 days, rotated on every use with the old one blac
 # backend
 cd backend && python3 -m venv env && source env/bin/activate
 pip install -r requirements.txt && cp .env.example .env
-python manage.py migrate && python manage.py createsuperuser   # asks for a mobile number
+python manage.py migrate
+python manage.py seed          # creates the platform admin; there is no createsuperuser
 python manage.py runserver
 
 # panels and public site
@@ -192,13 +193,9 @@ cd superadmin && npm install && npm run dev   # :5174
 cd frontend && npm install && npm run dev     # :3000
 ```
 
-Then load the seed:
+Sign in at :5174 as `9801000001` / `booksal-dev-2026`. There is no `/admin/`.
 
-```bash
-python manage.py seed          # 11 users, 3 venues, 8 courts, 10 priced bookings
-```
-
-Tests: `cd backend && python manage.py test` (135 passing).
+Tests: `cd backend && python manage.py test` (170 passing).
 
 ## Changelog
 
