@@ -1,7 +1,4 @@
-from decimal import Decimal
-
 from django.conf import settings
-from django.core.validators import MinValueValidator
 from django.db import models
 
 
@@ -24,9 +21,9 @@ class Payment(models.Model):
     booking = models.ForeignKey(
         "bookings.Booking", on_delete=models.CASCADE, related_name="payments"
     )
-    amount = models.DecimalField(
-        max_digits=10, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))]
-    )
+    # Negative means a refund. One ledger for money in and money out beats two
+    # tables that have to be reconciled against each other.
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
     method = models.CharField(max_length=10, choices=Method.choices, default=Method.CASH)
     # True when this is the advance taken to hold the slot, rather than
     # settlement after the game.
@@ -42,4 +39,9 @@ class Payment(models.Model):
         indexes = [models.Index(fields=["booking"])]
 
     def __str__(self):
-        return f"Rs. {self.amount} for booking {self.booking_id}"
+        kind = "Refund" if self.amount < 0 else "Payment"
+        return f"{kind} Rs. {abs(self.amount)} on booking {self.booking_id}"
+
+    @property
+    def is_refund(self):
+        return self.amount < 0

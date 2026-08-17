@@ -94,6 +94,7 @@ class PriceRuleSerializer(serializers.ModelSerializer):
 
 class PaymentSerializer(serializers.ModelSerializer):
     recorded_by_name = serializers.SerializerMethodField()
+    is_refund = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = Payment
@@ -103,11 +104,19 @@ class PaymentSerializer(serializers.ModelSerializer):
             "amount",
             "method",
             "is_advance",
+            "is_refund",
             "note",
             "recorded_by_name",
             "recorded_at",
         )
         read_only_fields = ("id", "recorded_by_name", "recorded_at")
+
+    def validate_amount(self, value):
+        # Venue staff record money taken. Refunds are a platform action, so the
+        # counter cannot quietly reverse a payment.
+        if value <= 0:
+            raise serializers.ValidationError("Enter an amount greater than zero.")
+        return value
 
     def get_recorded_by_name(self, obj):
         if not obj.recorded_by:

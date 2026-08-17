@@ -14,6 +14,29 @@ const router = createRouter({
       meta: { nav: 'Venues' },
     },
     {
+      path: '/venues/:id',
+      name: 'venue-detail',
+      component: () => import('@/views/VenueDetailView.vue'),
+    },
+    {
+      path: '/bookings',
+      name: 'bookings',
+      component: () => import('@/views/BookingsView.vue'),
+      meta: { nav: 'Bookings' },
+    },
+    {
+      path: '/payments',
+      name: 'payments',
+      component: () => import('@/views/PaymentsView.vue'),
+      meta: { nav: 'Payments', adminOnly: true },
+    },
+    {
+      path: '/sports',
+      name: 'sports',
+      component: () => import('@/views/SportsView.vue'),
+      meta: { nav: 'Sports' },
+    },
+    {
       path: '/people',
       name: 'people',
       component: () => import('@/views/UsersView.vue'),

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 
 import AppButton from '@/components/AppButton.vue'
+import GlobalSearch from '@/components/GlobalSearch.vue'
 import { useAuth } from '@/stores/auth'
 
 const auth = useAuth()
@@ -35,6 +36,7 @@ async function signOut() {
         <RouterLink v-for="l in links" :key="l.to" :to="l.to">{{ l.label }}</RouterLink>
       </nav>
 
+      <GlobalSearch />
       <AppButton variant="ghost" @click="signOut">Sign out</AppButton>
     </header>
 
@@ -98,12 +100,12 @@ nav a.router-link-exact-active {
 }
 
 header :deep(.btn) {
-  margin-left: auto;
+  margin-left: 8px;
 }
 
 .padded {
   padding: 28px 20px;
-  max-width: 1100px;
+  max-width: 1240px;
   margin: 0 auto;
 }
 </style>

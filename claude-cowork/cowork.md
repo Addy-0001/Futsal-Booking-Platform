@@ -42,7 +42,7 @@ Practically, for every feature from here on:
 
 ## Status
 
-**Phase:** F04 phase 1 done (foundation + core operator screens). Phases 2-3 remain.
+**Phase:** F04 complete. The superadmin panel now covers every model. Awaiting F05.
 
 ### Done
 
@@ -51,8 +51,9 @@ Practically, for every feature from here on:
 - [x] **F01 Authentication and Authorization** — all four surfaces
 - [x] **F02 Venue and court system** — all four surfaces
 - [x] **F03 Pricing and payments** — all four surfaces
-- [x] **F04 phase 1** — audit log, impersonation, support tickets, venue lifecycle,
-      plus People / Support / Activity screens. **Django admin removed entirely.**
+- [x] **F04 Superadmin as the only admin surface** — audit log, impersonation, tickets,
+      venue lifecycle, a bespoke screen for every model, refunds, bulk actions and
+      global search. **Django admin removed entirely.**
 - [x] Seed data per feature: `manage.py seed`, documented in `claude-cowork/data/`
 
 ### Not done
@@ -64,12 +65,7 @@ Practically, for every feature from here on:
 
 ### Next step
 
-**F04 phase 2:** bespoke superadmin screens for the models that still have none.
-Courts, opening hours, sports, bookings, blocked slots, price rules, holidays and
-payments are all API-complete but only manageable from the venue admin panel, which
-means a platform operator cannot fix them for a venue without impersonating first.
-
-**F04 phase 3:** refunds and adjustments, bulk actions, cross-venue search.
+Waiting on F05 in `features.md`.
 
 Known gaps worth closing early:
 
@@ -79,8 +75,10 @@ Known gaps worth closing early:
   rows in place; there is no negative entry or refund state.
 - Venues have an `image` field driving the OG tag, but nothing uploads one. The venue
   cards fall back to a monogram tile.
-- Opening hours have no UI at all now that Django admin is gone. `venue.manage` exists
-  but nothing consumes it. This is the most urgent phase 2 screen.
+- Opening hours are editable from the platform panel but not by venue owners themselves;
+  `venue.manage` still has no consumer in the venue admin panel.
+- A refund records that money went back. Nothing checks it actually did, and a cancelled
+  booking does not prompt for one.
 
 ## Seed data
 
@@ -147,7 +145,24 @@ POST /api/platform/impersonate/           user or venue, reason
 GET  /api/platform/audit/                 read-only, ?venue= &actor= &action=
 GET  /api/tickets/                        operators see all, others see their own
 POST /api/tickets/{id}/reply/             is_internal for operator-only notes
+
+GET  /api/platform/sports/                shared catalogue, CRUD
+GET  /api/platform/courts/                ?venue=
+GET  /api/platform/hours/                 ?venue=  (the only opening-hours editor)
+GET  /api/platform/bookings/              ?venue= &date= &status= &q=
+POST /api/platform/bookings/bulk-cancel/  ids, reason
+GET  /api/platform/blocks/                ?venue=
+GET  /api/platform/price-rules/           ?venue=
+GET  /api/platform/holidays/              ?venue=
+GET  /api/platform/payments/              ?venue= &date= &method= &refunds=
+GET  /api/platform/payments/summary/      taken, refunded, net
+POST /api/platform/users-bulk/            ids, activate
+GET  /api/platform/search/?q=             venues, people, courts, bookings, tickets
 ```
+
+A **refund is a negative payment** on the same booking, capped at what was taken. One
+ledger, so `amount_paid` and `payment_status` stay correct with no special cases. The
+venue-scoped payment endpoint still rejects negatives: refunds are a platform action.
 
 Deleting a user or venue **deactivates** rather than destroys, because both own
 bookings and money. Every platform write lands in the audit log with a field-level diff.
@@ -195,7 +210,7 @@ cd frontend && npm install && npm run dev     # :3000
 
 Sign in at :5174 as `9801000001` / `booksal-dev-2026`. There is no `/admin/`.
 
-Tests: `cd backend && python manage.py test` (170 passing).
+Tests: `cd backend && python manage.py test` (200 passing).
 
 ## Changelog
 

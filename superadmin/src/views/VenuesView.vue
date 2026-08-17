@@ -4,8 +4,12 @@ import { computed, onMounted, ref } from 'vue'
 import AppButton from '@/components/AppButton.vue'
 import AppDialog from '@/components/AppDialog.vue'
 import AppField from '@/components/AppField.vue'
+import { useRouter } from 'vue-router'
+
 import { api } from '@/lib/api'
 import { useAuth } from '@/stores/auth'
+
+const router = useRouter()
 
 const auth = useAuth()
 
@@ -166,7 +170,9 @@ onMounted(load)
         <tbody>
           <tr v-for="v in venues" :key="v.id" :class="{ off: !v.is_active }">
             <th scope="row">
-              {{ v.name }}
+              <button type="button" class="link" @click="router.push(`/venues/${v.id}`)">
+                {{ v.name }}
+              </button>
               <span v-if="!v.is_active" class="tag">inactive</span>
             </th>
             <td>{{ v.city || '—' }}</td>
@@ -251,6 +257,17 @@ onMounted(load)
 </template>
 
 <style scoped>
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 500;
+  color: var(--brand);
+  cursor: pointer;
+  text-align: left;
+}
+
 form {
   display: grid;
   gap: 14px;

@@ -107,11 +107,31 @@ Also shipped in phase 1: **Django admin deleted** (`django.contrib.admin` remove
 `INSTALLED_APPS`, `/admin/` returns 404), plus the People, Support and Activity screens
 and an audited "act as this venue" flow with a hard-to-miss banner in the venue panel.
 
-**Phase 2 - bespoke screens, one per model** `[ ]`
-Users, memberships, venues, opening hours, sports, courts, bookings, blocked slots,
-price rules, holidays, payments, tickets, audit log.
+**Phase 2 - bespoke screens, one per model** `[x]` done 2026-08-17
+Every model now has a hand-built surface and a cross-venue platform endpoint:
 
-**Phase 3 - operator workflows** `[ ]`
-Refunds and adjustments, bulk actions, cross-venue search, saved views.
+- **Venue control panel** (`/venues/:id`) with tabs for courts, opening hours, pricing,
+  holidays, staff and settings. This is where a venue is actually run from.
+- **Bookings** across every venue, filterable by venue, status, date and person.
+- **Payments** across every venue, with running totals.
+- **Sports**, the shared catalogue every venue draws courts from.
+- Users, memberships, venues, tickets and the audit log shipped in phase 1.
+
+Opening hours were the urgent one: after Django admin was removed they had no editor
+anywhere on the platform.
+
+**Phase 3 - operator workflows** `[x]` done 2026-08-17
+- **Refunds** are negative payments on the same booking, so there is one ledger rather
+  than two tables to reconcile. Capped at what was actually taken. Venue staff cannot
+  issue them; the counter records takings only.
+- **Bulk cancel** for bookings, with a single audit row naming the count and reason
+  rather than burying the log in one row per booking.
+- **Bulk deactivate/restore** for accounts, which refuses to touch the operator running
+  it or any other platform admin.
+- **Global search** across venues, people, courts, bookings and tickets, because an
+  operator on the phone has a name, not an id.
+
+Saved views were dropped as speculative: the filters are already in the URL, so a
+browser bookmark does the same job with no code.
 
 **Definition of done:** nothing on this platform is manageable only through Django admin.
