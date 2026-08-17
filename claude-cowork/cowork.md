@@ -71,8 +71,6 @@ Known gaps worth closing early:
 
 - No payment gateway, by design. If advances are ever to be collected online rather than
   recorded by staff, that is a real integration (eSewa or Khalti) and its own feature.
-- Refunds have no representation. A cancelled booking that was paid leaves the payment
-  rows in place; there is no negative entry or refund state.
 - Venues have an `image` field driving the OG tag, but nothing uploads one. The venue
   cards fall back to a monogram tile.
 - Opening hours are editable from the platform panel but not by venue owners themselves;
