@@ -1,0 +1,124 @@
+/* Booksal design tokens. Source of truth: claude-cowork/design-system.md
+   Copied into each app. Edit here, then re-copy. */
+
+:root {
+  --paper: #fafaf7;
+  --surface: #ffffff;
+  --surface-2: #f2f2ed;
+  --line: #e3e3dc;
+  --ink: #12180f;
+  --ink-2: #5a625b;
+  --brand: #16624a;
+  --brand-soft: #e6efe9;
+  --accent: #d9531e;
+  --accent-ink: #ffffff;
+  --danger: #b3261e;
+  --danger-soft: #fdeceb;
+
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-full: 999px;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --dur-press: 120ms;
+  --dur-fast: 160ms;
+  --dur-base: 200ms;
+  --dur-slow: 260ms;
+
+  --font-sans: 'Geist Variable', 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', 'Geist Mono', ui-monospace, monospace;
+
+  --shadow-sm: 0 1px 2px rgb(18 24 15 / 0.06);
+  --shadow-md: 0 8px 24px -8px rgb(18 24 15 / 0.14);
+}
+
+/* Public site follows the OS. Panels opt in via [data-theme="dark"]. */
+@media (prefers-color-scheme: dark) {
+  :root[data-theme-auto] {
+    --paper: #0f1412;
+    --surface: #161d1a;
+    --surface-2: #1e2724;
+    --line: #2a3531;
+    --ink: #f4f5f0;
+    --ink-2: #a4aea8;
+    --brand: #2e9270;
+    --brand-soft: #16302a;
+    --accent: #f2703a;
+    --accent-ink: #1a0f08;
+    --danger: #f2685e;
+    --danger-soft: #331a18;
+    --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-md: 0 8px 24px -8px rgb(0 0 0 / 0.6);
+  }
+}
+
+:root[data-theme='dark'] {
+  --paper: #0f1412;
+  --surface: #161d1a;
+  --surface-2: #1e2724;
+  --line: #2a3531;
+  --ink: #f4f5f0;
+  --ink-2: #a4aea8;
+  --brand: #2e9270;
+  --brand-soft: #16302a;
+  --accent: #f2703a;
+  --accent-ink: #1a0f08;
+  --danger: #f2685e;
+  --danger-soft: #331a18;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Times, prices, phone numbers. Tabular so schedules never shift. */
+.mono,
+input[type='tel'] {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:where(a) {
+  color: var(--brand);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
+:where(button, input, select, textarea) {
+  font: inherit;
+  color: inherit;
+}
+
+:where(button, [role='button'], a):focus-visible,
+:where(input, select, textarea):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

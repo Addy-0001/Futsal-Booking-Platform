@@ -4,7 +4,7 @@ Single source of truth for session state. Read this first every session.
 
 ## Project
 
-Multi-venue sports booking platform. Any court sport (futsal, basketball, badminton, tennis, cricket nets).
+Multi-venue sports booking platform. Any court sport (futsal, basketball, badminton, tennis).
 One centralized DB, four surfaces:
 
 | Surface | Stack | Dir | Dev port | Domain |
@@ -14,42 +14,67 @@ One centralized DB, four surfaces:
 | Platform admin | Vue 3 + Vite + Pinia | `superadmin/` | 5174 | platform.booksal.app |
 | Public site | Nuxt 4 (SSR, SEO/OG) | `frontend/` | 3000 | booksal.app |
 
-Docs for end users live in `documentation/`.
+Design system: `claude-cowork/design-system.md`, tokens in `claude-cowork/design/tokens.css`
+(copied into each app; edit the source then re-copy).
 
 ## Conventions
 
-- One feature at a time, implemented across all four surfaces before moving on.
-- Every feature is a row in `features.md`. Mark it done there when all surfaces are green.
+- One feature at a time, across all four surfaces, then marked done in `features.md`.
 - Backend is source of truth. Admin writes, frontend reads, superadmin oversees.
-- `ponytail` mode is active: stdlib/native first, shortest working diff, no speculative abstraction.
-- Deliberate shortcuts get a `ponytail:` comment naming the ceiling and upgrade path.
+- `ponytail` mode is active: stdlib/native first, shortest working diff, no speculative
+  abstraction. Deliberate shortcuts carry a `ponytail:` comment naming the ceiling.
+- Client-side permission checks are UX only. The API re-checks every call.
 
 ## Status
 
-**Phase:** 0 — baseline scaffolding
+**Phase:** F01 complete. Awaiting go-ahead on F02.
 
 ### Done
 
-- [x] Wiped legacy folders (archived on git branch `archive/v1`, commit `47bf0f6`)
-- [x] New folder structure: `claude-cowork/ backend/ admin/ superadmin/ frontend/ documentation/`
-- [x] Django project scaffolded — DRF, SimpleJWT, CORS, dotenv, `manage.py check` passes
-- [x] Vue admin scaffolded (Vite 8, Vue 3.5, Router 5, Pinia 4, ESLint + Prettier)
-- [x] Vue superadmin scaffolded (same stack)
-- [x] Nuxt 4 frontend scaffolded (minimal, runtimeConfig wired to API base)
-- [x] Trackers created: `cowork.md`, `features.md`
+- [x] Baseline: folders, four apps scaffolded, legacy code archived on `archive/v1`
+- [x] Design system locked (Emil craft rules + taste pass); tokens shared across all three UIs
+- [x] **F01 Authentication and Authorization** — see `features.md` for the surface breakdown
 
 ### Not done
 
-- [ ] `features.md` is empty — awaiting the feature list from Adamya
-- [ ] Design system / theme not set (blocked on `emil-design-eng` + `design-taste-frontend` passes)
-- [ ] No models, no auth, no endpoints yet
-- [ ] `npm install` not run in `admin/ superadmin/ frontend/` (run locally on macOS)
-- [ ] Python venv not created in `backend/` (sandbox is Linux; create locally)
+- [ ] F02 Venue and court system, including the Bhaktapur multi-court conflict rule
+- [ ] OTP over SMS. `User.phone_verified` exists; no provider wired, nothing sets it
+- [ ] Password reset, staff invite flow, RBAC management UI
+- [ ] Postgres. Still on sqlite; `DATABASE_URL` is in `.env.example` but unused
+- [ ] CI, deployment, `Dockerfile`
 
 ### Next step
 
-Adamya fills `claude-cowork/features.md`. Then: run the design skills to lock the
-theme before writing any UI, and pick feature #1.
+F02. Note the shape it has to support, from Adamya's brief:
+
+- **Dhanyentari** — one venue, several sports, several courts per sport. Swimming exists
+  physically but is out of scope for booking.
+- **Prime** — one venue, one court. Must not feel heavier than it is.
+- **Bhaktapur** — one physical space bookable as either one 7-a-side court or two 5-a-side
+  courts. Booking either child must block the parent, and booking the parent must block both
+  children. This is a court-overlap graph, not a flat court list. Design the conflict model
+  first; the rest of F02 follows from it.
+
+`apps/venues/models.py` holds a deliberately minimal `Venue` created for F01's RBAC.
+F02 extends it rather than replacing it.
+
+## Auth reference
+
+```
+POST /api/auth/register/         phone, password, full_name?, email?  -> user + tokens
+POST /api/auth/login/            phone, password                      -> user + tokens
+POST /api/auth/refresh/          refresh                              -> rotated pair
+POST /api/auth/logout/           refresh                              -> 205, blacklisted
+GET  /api/auth/me/                                                    -> user + memberships
+POST /api/auth/password/change/  current_password, new_password       -> fresh tokens
+```
+
+Per-venue permission codes: `booking.view` `booking.create` `booking.cancel` `slot.manage`
+`court.manage` `venue.manage` `staff.manage` `analytics.view` `payout.view`.
+Roles: owner (all), manager (all except `payout.view`), staff (bookings + slots).
+Platform roles: `player`, `support`, `admin`.
+
+Access token 30 min, refresh 30 days, rotated on every use with the old one blacklisted.
 
 ## Local first-run
 
@@ -57,14 +82,18 @@ theme before writing any UI, and pick feature #1.
 # backend
 cd backend && python3 -m venv env && source env/bin/activate
 pip install -r requirements.txt && cp .env.example .env
-python manage.py migrate && python manage.py runserver
+python manage.py migrate && python manage.py createsuperuser   # asks for a mobile number
+python manage.py runserver
 
-# admin / superadmin / frontend
+# panels and public site
 cd admin && npm install && npm run dev        # :5173
 cd superadmin && npm install && npm run dev   # :5174
 cd frontend && npm install && npm run dev     # :3000
 ```
 
+Tests: `cd backend && python manage.py test apps.accounts` (17 passing).
+
 ## Changelog
 
+- **2026-08-17** — F01 shipped across all four surfaces. Design system locked.
 - **2026-08-17** — Baseline created. Legacy code archived to `archive/v1`.

@@ -20,3 +20,25 @@ Claude fills in the surface checkboxes and the status when picking it up.
 ---
 
 <!-- Add features below this line. -->
+## F01 — Authentication and Authorization. [x] DONE 2026-08-17
+We will be using phone number based authentication and authorization. The user will have to input their phone number based on the region they are from. So we accept mobile numbers only because, in the final form of the finished product the OTP will be sent to their number via SMS. Landlines can't accept SMS. For now, we will be accepting phone number based authentication - phone number, password. The authentication will be handled using JWT auth and refresh tokens. You implement the rest
+
+**Decisions:** Nepal (+977) only. Phone required and is the sole login credential; email
+optional profile field. Full per-venue RBAC (chosen over a global role field).
+
+| Surface | Status | What shipped |
+|---|---|---|
+| backend | `[x]` | Custom `User` (phone unique, E.164, mobile-only via libphonenumber), `Membership` per-venue RBAC with 9 permission codes, JWT with rotation + blacklist, 6 endpoints, 17 tests |
+| admin | `[x]` | Login, Pinia auth store, refresh-on-401 client, route guard, venue switcher, `can()` permission helper |
+| superadmin | `[x]` | Login gated on `platform_role`, separate token namespace, admin-vs-support split |
+| frontend | `[x]` | SSR-safe cookie auth, register + login + account pages, `auth`/`guest` middleware |
+
+**Deferred to later features:** OTP delivery over SMS (schema has `phone_verified`, nothing
+writes it yet), password reset, staff invite flow, per-venue RBAC management UI.
+## F02 - Avenue and court system
+We will have the following architecture setting up the futsal avenue and court. 
+Avenue -> Court (Can be multiple or multiple Types) -> Booking for a certain court. 
+Let's take three examples:
+* There is a futsal called Dhanyentari Futsal. It's a multi-sport hub. It has - futsal (2 courts), badminton (1 court), Swimming (1 pool). The owner / manager of this sports venue should be able to manage all of the platforms here (except swimming pool)
+* There is another futsal called Prime Futsal. It's a single venue with a single court. The owner/manager should be able to maange that platform here as well without any fuss. 
+* There is a futsal called Bhaktapur Futsal. It is a multi court system. Meaning, it can be used as a single 7-a-side futsal, or it can be used a two 5-a-side futsals. The owner should be able to manage the bookings of those futsals without any conflicting bookings between the two futsals. For example, if there is a booking for 1pm-2pm for a 5-a-side game, that time slot should not be available for the 7-a-side court and vice versa. If one booking is made for 1pm-2pm for a 7-a-side game, both courts for 5-a-side should be blocked. 
