@@ -1,0 +1,12 @@
+.DS_Store
+node_modules/
+__pycache__/
+*.py[cod]
+.env
+env/
+venv/
+.nuxt/
+.output/
+dist/
+db.sqlite3
+media/
