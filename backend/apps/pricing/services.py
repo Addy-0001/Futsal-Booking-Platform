@@ -54,6 +54,35 @@ def quote(court, start, end, *, rules=None, holidays=None):
         r for r in rules if r.court_id in (None, court.pk) and r.matches(local_start, is_holiday)
     ]
 
+    hours = Decimal((local_end - local_start).total_seconds()) / Decimal(3600)
+
+    # A fixed price wins outright and skips every surcharge. This is the escape
+    # hatch for a venue that would rather name a number than reason about
+    # multiples of a normal day.
+    overrides = [r for r in applicable if r.kind == RuleKind.OVERRIDE]
+    if overrides:
+        chosen = max(overrides, key=lambda r: (r.specificity, r.amount))
+        amount = money(chosen.amount * hours)
+        return {
+            "amount": amount,
+            "breakdown": {
+                "base_rule": chosen.name or chosen.get_applies_on_display(),
+                "fixed_price": True,
+                "hourly_rate": str(chosen.amount),
+                "hours": str(hours.normalize()),
+                "subtotal": str(amount),
+                "surcharges": [],
+                "surcharges_skipped": sorted(
+                    r.name or r.get_applies_on_display()
+                    for r in applicable
+                    if r.kind == RuleKind.SURCHARGE
+                ),
+                "total": str(amount),
+                "is_holiday": is_holiday,
+                "priced_at": timezone.now().isoformat(),
+            },
+        }
+
     bases = [r for r in applicable if r.kind == RuleKind.BASE]
     if not bases:
         return {"amount": None, "breakdown": {"reason": "No rate set for this time."}}
@@ -62,7 +91,6 @@ def quote(court, start, end, *, rules=None, holidays=None):
     # writes two overlapping rules never undercharges by accident.
     base = max(bases, key=lambda r: (r.specificity, r.amount))
 
-    hours = Decimal((local_end - local_start).total_seconds()) / Decimal(3600)
     amount = money(base.amount * hours)
 
     surcharges = [r for r in applicable if r.kind == RuleKind.SURCHARGE]
@@ -83,6 +111,7 @@ def quote(court, start, end, *, rules=None, holidays=None):
         "amount": amount,
         "breakdown": {
             "base_rule": base.name or base.get_applies_on_display(),
+            "fixed_price": False,
             "hourly_rate": str(base.amount),
             "hours": str(hours.normalize()),
             "subtotal": str(money(base.amount * hours)),

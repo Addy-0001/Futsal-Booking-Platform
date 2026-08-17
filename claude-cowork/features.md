@@ -73,10 +73,16 @@ took them. Optional per-venue advance.
 | superadmin | `[x]` | Revenue table per venue with booked, collected and outstanding; flags venues taking bookings with no rates set |
 | frontend | `[x]` | Price on every slot, holiday-rates badge, total plus advance in the confirm bar, payment status in my bookings |
 
-**How pricing resolves:** a **base** rule sets the hourly rate for a time window; a
-**surcharge** multiplies it. Most specific base wins (court beats venue, holiday beats
-weekday beats everyday, timed beats all-day), ties go to the higher rate so a venue never
-undercharges by accident. Surcharges stack.
+**How pricing resolves:** three rule kinds.
+
+- **base** sets the hourly rate for a time window.
+- **surcharge** multiplies the base and stacks with other surcharges.
+- **fixed price** names an exact hourly rate that replaces the base and skips every
+  surcharge, for venues that would rather state a number than reason about multiples.
+
+A matching fixed price wins outright. Otherwise the most specific base wins (court beats
+venue, holiday beats weekday beats everyday, timed beats all-day), with ties going to the
+higher rate so a venue never undercharges by accident.
 
 **Price is frozen at booking time.** Editing a rate never rewrites what someone was quoted.
 

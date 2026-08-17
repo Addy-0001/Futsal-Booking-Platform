@@ -320,12 +320,14 @@ def seed_f03(out):
              starts_at=time(6), ends_at=time(17))
         rule(bhaktapur, "Full pitch evening", court=full, amount=Decimal("2200"),
              starts_at=time(17), ends_at=time(20))
+    # Bhaktapur names a flat holiday number instead of a multiple. It overrides
+    # the bracket and ignores surcharges, so both styles exist in the seed.
     rule(
         bhaktapur,
-        "Public holiday",
-        kind=RuleKind.SURCHARGE,
+        "Holiday flat rate",
+        kind=RuleKind.OVERRIDE,
         applies_on=AppliesOn.HOLIDAY,
-        multiplier=Decimal("2"),
+        amount=Decimal("2500"),
     )
 
     # A holiday inside the seeded booking window, so surcharges are visible.

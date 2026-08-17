@@ -47,11 +47,13 @@ class PriceRuleSerializer(serializers.ModelSerializer):
         if obj.starts_at:
             when += f", {obj.starts_at:%H:%M} to {obj.ends_at:%H:%M}"
 
-        what = (
-            f"Rs. {obj.amount:,.0f} an hour"
-            if obj.kind == RuleKind.BASE
-            else f"{obj.multiplier:g}x the base rate"
-        )
+        if obj.kind == RuleKind.SURCHARGE:
+            what = f"{obj.multiplier:g}x the base rate"
+        elif obj.kind == RuleKind.OVERRIDE:
+            what = f"Rs. {obj.amount:,.0f} an hour flat, ignoring surcharges"
+        else:
+            what = f"Rs. {obj.amount:,.0f} an hour"
+
         where = obj.court.name if obj.court_id else "all courts"
         return f"{when} - {what} ({where})"
 

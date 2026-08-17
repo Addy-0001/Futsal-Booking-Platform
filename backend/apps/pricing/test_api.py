@@ -107,6 +107,64 @@ class PriceRuleApiTests(ApiBase):
             403,
         )
 
+    def test_owner_creates_a_fixed_price_rule(self):
+        c = self.client_for(self.owner)
+        r = c.post(
+            self.url("price-rules/"),
+            {
+                "name": "Dashain flat rate",
+                "kind": "override",
+                "applies_on": "holiday",
+                "amount": "2500",
+            },
+            format="json",
+        )
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertIn("flat, ignoring surcharges", r.data["summary"])
+
+    def test_fixed_price_beats_a_surcharge_end_to_end(self):
+        c = self.client_for(self.owner)
+        c.post(
+            self.url("holidays/"), {"date": str(self.day), "name": "Dashain"}, format="json"
+        )
+        c.post(
+            self.url("price-rules/"),
+            {"kind": "surcharge", "applies_on": "holiday", "multiplier": "2"},
+            format="json",
+        )
+
+        # With only the surcharge: 1500 evening doubled.
+        quoted = APIClient().post(
+            "/api/quote/",
+            {"court": self.court.pk, "start_at": at(self.day, 19), "end_at": at(self.day, 20)},
+            format="json",
+        )
+        self.assertEqual(Decimal(quoted.data["amount"]), Decimal("3000.00"))
+
+        c.post(
+            self.url("price-rules/"),
+            {"kind": "override", "applies_on": "holiday", "amount": "2500"},
+            format="json",
+        )
+
+        # The fixed price replaces the bracket and skips the surcharge entirely.
+        quoted = APIClient().post(
+            "/api/quote/",
+            {"court": self.court.pk, "start_at": at(self.day, 19), "end_at": at(self.day, 20)},
+            format="json",
+        )
+        self.assertEqual(Decimal(quoted.data["amount"]), Decimal("2500.00"))
+        self.assertTrue(quoted.data["breakdown"]["fixed_price"])
+
+    def test_fixed_price_without_an_amount_is_rejected(self):
+        r = self.client_for(self.owner).post(
+            self.url("price-rules/"),
+            {"kind": "override", "applies_on": "holiday"},
+            format="json",
+        )
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("amount", r.data)
+
     def test_invalid_rule_is_rejected_with_a_field_error(self):
         r = self.client_for(self.owner).post(
             self.url("price-rules/"),

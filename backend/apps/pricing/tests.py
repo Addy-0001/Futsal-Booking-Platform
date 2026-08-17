@@ -156,6 +156,126 @@ class SurchargeTests(PricingBase):
         self.assertEqual(self.price(19)["amount"], Decimal("1500.00"))
 
 
+class OverrideTests(PricingBase):
+    """A fixed price replaces the bracket and ignores every surcharge."""
+
+    def setUp(self):
+        super().setUp()
+        Holiday.objects.create(venue=self.venue, date=self.monday, name="Dashain")
+        self.holiday_surcharge = PriceRule.objects.create(
+            venue=self.venue,
+            name="Holiday",
+            kind=RuleKind.SURCHARGE,
+            applies_on=AppliesOn.HOLIDAY,
+            multiplier=Decimal("2"),
+        )
+
+    def test_surcharge_applies_without_an_override(self):
+        # 1500 evening, doubled for the holiday.
+        self.assertEqual(self.price(19)["amount"], Decimal("3000.00"))
+
+    def test_override_replaces_the_bracket_and_skips_surcharges(self):
+        PriceRule.objects.create(
+            venue=self.venue,
+            name="Dashain flat rate",
+            kind=RuleKind.OVERRIDE,
+            applies_on=AppliesOn.HOLIDAY,
+            amount=Decimal("2500"),
+        )
+        priced = self.price(19)
+        # Not 1500x2, and not 2500x2. Just 2500.
+        self.assertEqual(priced["amount"], Decimal("2500.00"))
+        self.assertTrue(priced["breakdown"]["fixed_price"])
+        self.assertEqual(priced["breakdown"]["surcharges"], [])
+
+    def test_breakdown_names_the_surcharges_it_ignored(self):
+        PriceRule.objects.create(
+            venue=self.venue,
+            name="Dashain flat rate",
+            kind=RuleKind.OVERRIDE,
+            applies_on=AppliesOn.HOLIDAY,
+            amount=Decimal("2500"),
+        )
+        self.assertEqual(self.price(19)["breakdown"]["surcharges_skipped"], ["Holiday"])
+
+    def test_override_is_still_hourly(self):
+        PriceRule.objects.create(
+            venue=self.venue,
+            kind=RuleKind.OVERRIDE,
+            applies_on=AppliesOn.HOLIDAY,
+            amount=Decimal("2500"),
+        )
+        self.assertEqual(self.price(19, hours=2)["amount"], Decimal("5000.00"))
+
+    def test_override_only_applies_when_its_own_conditions_match(self):
+        PriceRule.objects.create(
+            venue=self.venue,
+            kind=RuleKind.OVERRIDE,
+            applies_on=AppliesOn.HOLIDAY,
+            amount=Decimal("2500"),
+        )
+        # A normal day falls through to the bracket, un-surcharged.
+        ordinary = self.monday + timedelta(days=1)
+        self.assertEqual(self.price(19, on=ordinary)["amount"], Decimal("1500.00"))
+
+    def test_override_can_be_scoped_to_a_time_window(self):
+        PriceRule.objects.create(
+            venue=self.venue,
+            kind=RuleKind.OVERRIDE,
+            amount=Decimal("500"),
+            starts_at=time(6),
+            ends_at=time(9),
+        )
+        self.assertEqual(self.price(7)["amount"], Decimal("500.00"))
+        # Outside the window the normal bracket plus holiday surcharge applies.
+        self.assertEqual(self.price(19)["amount"], Decimal("3000.00"))
+
+    def test_most_specific_override_wins(self):
+        PriceRule.objects.create(
+            venue=self.venue, kind=RuleKind.OVERRIDE, amount=Decimal("2000")
+        )
+        PriceRule.objects.create(
+            venue=self.venue,
+            court=self.court,
+            kind=RuleKind.OVERRIDE,
+            amount=Decimal("2800"),
+        )
+        self.assertEqual(self.price(19)["amount"], Decimal("2800.00"))
+
+    def test_override_beats_a_more_specific_base(self):
+        """A court-level base still loses to a venue-wide fixed price.
+
+        Fixed price means fixed: it is the venue saying "charge exactly this".
+        """
+        PriceRule.objects.create(
+            venue=self.venue,
+            court=self.court,
+            name="Show court",
+            amount=Decimal("9000"),
+            starts_at=time(17),
+            ends_at=time(22),
+        )
+        PriceRule.objects.create(
+            venue=self.venue, kind=RuleKind.OVERRIDE, amount=Decimal("2000")
+        )
+        self.assertEqual(self.price(19)["amount"], Decimal("2000.00"))
+
+    def test_override_needs_an_amount(self):
+        with self.assertRaises(ValidationError):
+            PriceRule.objects.create(venue=self.venue, kind=RuleKind.OVERRIDE)
+
+    def test_inactive_override_falls_back_to_the_bracket(self):
+        rule = PriceRule.objects.create(
+            venue=self.venue,
+            kind=RuleKind.OVERRIDE,
+            applies_on=AppliesOn.HOLIDAY,
+            amount=Decimal("2500"),
+        )
+        rule.is_active = False
+        rule.save()
+        self.assertEqual(self.price(19)["amount"], Decimal("3000.00"))
+
+
 class SpecificityTests(PricingBase):
     def test_court_rule_beats_venue_rule(self):
         PriceRule.objects.create(

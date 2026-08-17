@@ -34,7 +34,7 @@ One rule: Rs. 1,100/hr, all day, every day. Advance policy: **flat Rs. 500**.
 | Half court evening | base | 17:00–20:00 | Rs. 1,300/hr |
 | Full pitch | base | 06:00–17:00, Full Pitch only | Rs. 1,600/hr |
 | Full pitch evening | base | 17:00–20:00, Full Pitch only | Rs. 2,200/hr |
-| Public holiday | surcharge | holidays | 2x |
+| Holiday flat rate | **fixed price** | holidays | Rs. 2,500/hr flat |
 
 Advance policy: **30% of the total**. The full pitch costs more than a half but less
 than two halves, which is what makes the tree interesting to price against.
@@ -47,9 +47,22 @@ venues disagree about which ones they surcharge.
 **Today + 3 days** is seeded as *Constitution Day* at Dhanyentari and Bhaktapur.
 Prime has no holidays, so it is unaffected.
 
+The two venues price that day differently on purpose, because both styles exist:
+
+| | Normal day 13:00 / 18:00 | Holiday 13:00 / 18:00 |
+|---|---|---|
+| Dhanyentari (**2x surcharge**) | 1,000 / 1,500 | 2,000 / 3,000 |
+| Bhaktapur Full Pitch (**fixed price**) | 1,600 / 2,200 | 2,500 / 2,500 |
+
+The surcharge scales each bracket. The fixed price flattens them, ignoring both the
+bracket and any surcharge.
+
 ## Resolution rules worth knowing
 
-When two base rules both match, the **more specific** one wins:
+A **fixed price** short-circuits everything. If one matches, it sets the rate and no
+surcharge is applied, even a more specific base rule loses to it.
+
+Otherwise, when two base rules both match, the **more specific** one wins:
 
 1. A rule for one court beats a venue-wide rule
 2. A holiday rule beats a chosen-days rule, which beats an everyday rule
@@ -93,5 +106,7 @@ cash and eSewa so the cash-up screen has something to reconcile.
   He can record payments but not change prices.
 - Sign in as **Pratik** (`9861300001`, Bhaktapur owner) to edit price rules.
   Staff get a 403 on the same screen.
+- Compare the two holiday styles: Bhaktapur reads Rs. 2,500 at every hour on the
+  holiday, while Dhanyentari's brackets each double.
 - Note that no booking is ever re-priced. Edit the evening rate and the existing
   bookings keep the amount they were quoted.

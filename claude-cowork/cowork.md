@@ -99,8 +99,10 @@ GET  /api/admin/venues/{id}/takings/      payment.record, ?date=
 GET  /api/platform/revenue/               platform admin
 ```
 
-Base rules set an hourly rate for a window; surcharges multiply it and stack. Most
-specific base wins, ties go to the higher rate. Availability carries a `price` per slot.
+Three rule kinds: `base` (hourly rate for a window), `surcharge` (multiplies the base,
+stacks), `override` (fixed hourly rate that replaces the base and skips all surcharges).
+A matching override wins outright; otherwise the most specific base wins, ties go to the
+higher rate. Availability carries a `price` per slot.
 Booking price is snapshotted at creation and never recomputed.
 
 New permission codes: `payment.record` (owner, manager, staff), `pricing.manage`
@@ -150,10 +152,11 @@ Then load the seed:
 python manage.py seed          # 11 users, 3 venues, 8 courts, 10 priced bookings
 ```
 
-Tests: `cd backend && python manage.py test` (122 passing).
+Tests: `cd backend && python manage.py test` (135 passing).
 
 ## Changelog
 
+- **2026-08-17** — F03: added fixed-price rules alongside multiplier surcharges.
 - **2026-08-17** — F03: pricing brackets with stacking surcharges, payment ledger, cash-up.
 - **2026-08-17** — F02 UIs: admin schedule grid, public booking flow, platform oversight.
 - **2026-08-17** — F02 backend: court tree, conflict engine, booking APIs. Per-feature seeds.

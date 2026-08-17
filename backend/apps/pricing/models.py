@@ -29,6 +29,11 @@ class Holiday(models.Model):
 class RuleKind(models.TextChoices):
     BASE = "base", "Base price"
     SURCHARGE = "surcharge", "Surcharge"
+    OVERRIDE = "override", "Fixed price"
+
+
+# Kinds that carry an hourly rate in `amount` rather than a multiplier.
+RATE_KINDS = (RuleKind.BASE, RuleKind.OVERRIDE)
 
 
 class AppliesOn(models.TextChoices):
@@ -40,15 +45,19 @@ class AppliesOn(models.TextChoices):
 class PriceRule(models.Model):
     """One pricing bracket.
 
-    Two kinds, resolved in two stages:
+    Three kinds:
 
     - `base` sets the hourly rate for a time window, e.g. 1000 in the day and
       1500 in the evening. The most specific matching base rule wins.
     - `surcharge` multiplies whatever the base resolved to, e.g. 2x on public
-      holidays. Every matching surcharge applies.
+      holidays. Every matching surcharge applies, and they stack.
+    - `override` is a fixed hourly rate that replaces the base *and* skips every
+      surcharge. For the venue that says "Dashain is 2500 an hour, full stop"
+      rather than reasoning about multiples of a normal day.
 
-    That split is what lets "1500 in the evening, doubled on a holiday" be two
-    independent rules instead of one row per combination.
+    That split lets "1500 in the evening, doubled on a holiday" be two rules
+    instead of one row per combination, while still allowing a flat number when
+    the venue would rather not do arithmetic.
     """
 
     venue = models.ForeignKey("venues.Venue", on_delete=models.CASCADE, related_name="price_rules")
@@ -73,7 +82,7 @@ class PriceRule(models.Model):
         null=True,
         blank=True,
         validators=[MinValueValidator(Decimal("0"))],
-        help_text="Hourly rate, for base rules.",
+        help_text="Hourly rate, for base and fixed-price rules.",
     )
     multiplier = models.DecimalField(
         max_digits=5,
@@ -95,8 +104,12 @@ class PriceRule(models.Model):
     def clean(self):
         errors = {}
 
-        if self.kind == RuleKind.BASE and self.amount is None:
-            errors["amount"] = "A base rule needs an hourly rate."
+        if self.kind in RATE_KINDS and self.amount is None:
+            errors["amount"] = (
+                "A fixed price needs an hourly rate."
+                if self.kind == RuleKind.OVERRIDE
+                else "A base rule needs an hourly rate."
+            )
         if self.kind == RuleKind.SURCHARGE and self.multiplier is None:
             errors["multiplier"] = "A surcharge needs a multiplier."
 

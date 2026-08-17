@@ -25,8 +25,25 @@ const newHoliday = ref({ date: '', name: '' })
 const holidayError = ref('')
 
 const venueId = computed(() => auth.activeVenue?.venue)
+
 const bases = computed(() => rules.value.filter((r) => r.kind === 'base'))
-const surcharges = computed(() => rules.value.filter((r) => r.kind === 'surcharge'))
+// Surcharges and fixed prices are two answers to the same question, so they
+// share a section and a dialog.
+const specials = computed(() => rules.value.filter((r) => r.kind !== 'base'))
+
+const dialogTitle = computed(() => {
+  if (!editing.value) return ''
+  if (editing.value.kind === 'base') return editing.value.id ? 'Hourly rate' : 'Add rate'
+  return editing.value.id ? 'Special rate' : 'Add special rate'
+})
+
+// Show the multiplier against a real rate, so "1.25x" is not abstract.
+const multiplierHint = computed(() => {
+  const m = Number(editing.value?.multiplier)
+  const sample = Number(bases.value[0]?.amount)
+  if (!m || !sample) return '2 doubles the rate. 1.5 adds half again.'
+  return `${money(sample)} becomes ${money(sample * m)} an hour.`
+})
 
 async function load() {
   loading.value = true
@@ -88,7 +105,8 @@ async function save() {
     weekdays: r.applies_on === 'weekdays' ? r.weekdays : [],
     starts_at: r.starts_at || null,
     ends_at: r.ends_at || null,
-    amount: r.kind === 'base' ? r.amount : null,
+    // Base and fixed-price rules both carry an hourly amount.
+    amount: r.kind === 'surcharge' ? null : r.amount,
     multiplier: r.kind === 'surcharge' ? r.multiplier : null,
     court: r.court || null,
     is_active: r.is_active,
@@ -177,21 +195,30 @@ async function removeHoliday(h) {
 
       <div class="block">
         <header>
-          <h2>Surcharges</h2>
+          <h2>Special days</h2>
           <AppButton variant="secondary" @click="edit(null, 'surcharge')">
-            Add surcharge
+            Add special rate
           </AppButton>
         </header>
         <p class="lead">
-          Multiply the hourly rate on certain days. Surcharges stack, so a holiday
-          that falls on a Saturday applies both.
+          Two ways to price a busy day. A <strong>surcharge</strong> multiplies your normal
+          rate, so it follows along whenever you change your rates. A
+          <strong>fixed price</strong> names an exact figure and ignores every surcharge,
+          for when you would rather not do the arithmetic.
         </p>
 
-        <p v-if="!surcharges.length" class="empty">No surcharges.</p>
+        <p v-if="!specials.length" class="empty">
+          No special rates. Every day charges the hourly rates above.
+        </p>
         <ul v-else class="list">
-          <li v-for="r in surcharges" :key="r.id" :class="{ off: !r.is_active }">
+          <li v-for="r in specials" :key="r.id" :class="{ off: !r.is_active }">
             <div>
-              <p class="name">{{ r.name || 'Surcharge' }}</p>
+              <p class="name">
+                {{ r.name || (r.kind === 'override' ? 'Fixed price' : 'Surcharge') }}
+                <span class="tag" :class="r.kind">
+                  {{ r.kind === 'override' ? 'fixed' : 'multiplier' }}
+                </span>
+              </p>
               <p class="meta">{{ r.summary }}</p>
             </div>
             <div class="actions">
@@ -205,8 +232,8 @@ async function removeHoliday(h) {
       <div class="block">
         <header><h2>Public holidays</h2></header>
         <p class="lead">
-          Dates your holiday surcharge applies to. These are yours alone, so you decide
-          which festivals you charge more for.
+          Dates your holiday rates apply to, whether that is a surcharge or a fixed price.
+          These are yours alone, so you decide which festivals you charge more for.
         </p>
 
         <form class="inline" @submit.prevent="addHoliday">
@@ -232,7 +259,7 @@ async function removeHoliday(h) {
 
     <AppDialog
       :open="!!editing"
-      :title="editing?.kind === 'surcharge' ? 'Surcharge' : 'Hourly rate'"
+      :title="dialogTitle"
       @update:open="(v) => !v && (editing = null)"
     >
       <form v-if="editing" novalidate @submit.prevent="save">
@@ -243,10 +270,35 @@ async function removeHoliday(h) {
           :error="fieldErrors.name?.[0] || ''"
         />
 
+        <!-- Only offered for special days. A base rate is always a flat number. -->
+        <fieldset v-if="editing.kind !== 'base'" class="choice">
+          <legend>How should this be priced?</legend>
+          <label :class="{ on: editing.kind === 'surcharge' }">
+            <input v-model="editing.kind" type="radio" value="surcharge" />
+            <span>
+              <strong>Multiply my normal rate</strong>
+              <small>
+                Follows your hourly rates. Change a rate later and this follows it.
+                Stacks with other surcharges.
+              </small>
+            </span>
+          </label>
+          <label :class="{ on: editing.kind === 'override' }">
+            <input v-model="editing.kind" type="radio" value="override" />
+            <span>
+              <strong>Charge a fixed amount</strong>
+              <small>
+                An exact hourly figure. Replaces your normal rate and ignores every
+                surcharge.
+              </small>
+            </span>
+          </label>
+        </fieldset>
+
         <AppField
-          v-if="editing.kind === 'base'"
+          v-if="editing.kind !== 'surcharge'"
           v-model="editing.amount"
-          label="Rate per hour"
+          :label="editing.kind === 'override' ? 'Fixed rate per hour' : 'Rate per hour'"
           type="number"
           min="0"
           step="50"
@@ -261,7 +313,7 @@ async function removeHoliday(h) {
           type="number"
           min="0"
           step="0.25"
-          hint="2 doubles the rate. 1.5 adds half again."
+          :hint="multiplierHint"
           :error="fieldErrors.multiplier?.[0] || ''"
           required
         />
@@ -480,6 +532,77 @@ form :deep(.btn) {
   margin: 4px 0 0;
   font-size: 12.5px;
   color: var(--danger);
+}
+
+.choice {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.choice legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.choice label {
+  display: flex;
+  gap: 10px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+
+.choice label.on {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+}
+
+.choice input {
+  margin-top: 3px;
+  flex-shrink: 0;
+}
+
+.choice strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.choice small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.tag {
+  margin-left: 8px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 500;
+  border-radius: var(--r-full);
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+
+.tag.override {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
 }
 
 .alert {
