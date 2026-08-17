@@ -73,10 +73,12 @@ export async function api(path, { method = 'GET', body, auth = true, retry = tru
   const headers = { 'Content-Type': 'application/json' }
   if (auth && tokens.access) headers.Authorization = `Bearer ${tokens.access}`
 
+  // Omit the key entirely rather than passing undefined: a GET carrying a body
+  // key is invalid per the fetch spec.
   const res = await fetch(`${BASE}${path}`, {
     method,
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
 
   if (res.status === 401 && auth && retry && (await refreshAccess())) {
