@@ -48,6 +48,8 @@ INSTALLED_APPS = [
     'corsheaders',
     'apps.accounts',
     'apps.venues',
+    'apps.core',
+    'apps.bookings',
 ]
 
 AUTH_USER_MODEL = 'accounts.User'

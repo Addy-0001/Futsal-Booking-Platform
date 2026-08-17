@@ -1,4 +1,5 @@
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
+from django.core.exceptions import ValidationError
 from django.db import models
 
 from .validators import normalize_phone, validate_phone
@@ -40,6 +41,17 @@ class PlatformRole(models.TextChoices):
 
 
 class UserManager(BaseUserManager):
+    def by_phone(self, raw):
+        """Look up by any phone format the user might type.
+
+        Phones are stored E.164, so `filter(phone="9841234567")` silently misses.
+        Always route user-supplied numbers through here.
+        """
+        try:
+            return self.filter(phone=normalize_phone(raw))
+        except ValidationError:
+            return self.none()
+
     def create_user(self, phone, password=None, **extra):
         phone = normalize_phone(phone)
         email = extra.pop("email", "") or ""

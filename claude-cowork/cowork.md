@@ -27,36 +27,67 @@ Design system: `claude-cowork/design-system.md`, tokens in `claude-cowork/design
 
 ## Status
 
-**Phase:** F01 complete. Awaiting go-ahead on F02.
+**Phase:** F02 backend complete. Three UIs remain.
 
 ### Done
 
 - [x] Baseline: folders, four apps scaffolded, legacy code archived on `archive/v1`
 - [x] Design system locked (Emil craft rules + taste pass); tokens shared across all three UIs
-- [x] **F01 Authentication and Authorization** — see `features.md` for the surface breakdown
+- [x] **F01 Authentication and Authorization** — all four surfaces
+- [x] **F02 backend** — sports, court tree, opening hours, bookings, blocks, conflict engine,
+      availability, public + player + venue-admin APIs
+- [x] Seed data per feature: `manage.py seed`, documented in `claude-cowork/data/`
 
 ### Not done
 
-- [ ] F02 Venue and court system, including the Bhaktapur multi-court conflict rule
+- [ ] **F02 admin panel** — day schedule grid, create/cancel booking, block slots, courts
+- [ ] **F02 public site** — venue list, venue detail with per-venue OG image, slot picker
+- [ ] **F02 superadmin** — cross-venue oversight
 - [ ] OTP over SMS. `User.phone_verified` exists; no provider wired, nothing sets it
+- [ ] Pricing and payments. Deliberately out of F02
 - [ ] Password reset, staff invite flow, RBAC management UI
 - [ ] Postgres. Still on sqlite; `DATABASE_URL` is in `.env.example` but unused
 - [ ] CI, deployment, `Dockerfile`
 
 ### Next step
 
-F02. Note the shape it has to support, from Adamya's brief:
+Build the three F02 UIs against the API below. The admin schedule grid is the one that
+matters most: it has to show *why* a slot is gone, not just that it is. `day_slots()`
+already returns `reason` (`booked` / `blocked` / `past`) and `held_by` (the court in the
+family that actually holds the time), so the grid can say "held by Full Pitch" rather
+than a bare grey box.
 
-- **Dhanyentari** — one venue, several sports, several courts per sport. Swimming exists
-  physically but is out of scope for booking.
-- **Prime** — one venue, one court. Must not feel heavier than it is.
-- **Bhaktapur** — one physical space bookable as either one 7-a-side court or two 5-a-side
-  courts. Booking either child must block the parent, and booking the parent must block both
-  children. This is a court-overlap graph, not a flat court list. Design the conflict model
-  first; the rest of F02 follows from it.
+## Seed data
 
-`apps/venues/models.py` holds a deliberately minimal `Venue` created for F01's RBAC.
-F02 extends it rather than replacing it.
+`python manage.py seed` loads everything; `--only f01` / `--fresh` also work. Idempotent
+and refuses to run with `DEBUG=False`. Every seeded account uses `booksal-dev-2026`.
+
+Per-feature data is documented in `claude-cowork/data/F01-seed-data.md` and
+`F02-seed-data.md`. Add a new one for each feature.
+
+## Venue and booking reference
+
+```
+GET  /api/sports/
+GET  /api/venues/                          ?city= &sport= &q=
+GET  /api/venues/{slug}/                   courts + opening hours
+GET  /api/venues/{slug}/availability/      ?date=YYYY-MM-DD &court= &sport=
+
+GET  /api/bookings/                        my bookings, ?when=upcoming|past
+POST /api/bookings/                        court, start_at, end_at
+POST /api/bookings/{id}/cancel/
+
+GET  /api/admin/venues/{id}/bookings/      ?date= &court= &include_cancelled=
+POST /api/admin/venues/{id}/bookings/      + guest_name, guest_phone for walk-ins
+POST /api/admin/venues/{id}/bookings/{id}/cancel/
+POST /api/admin/venues/{id}/bookings/{id}/status/
+GET  /api/admin/venues/{id}/courts/        court.manage
+GET  /api/admin/venues/{id}/blocks/        slot.manage
+```
+
+Court trees: a booking consumes its court, that court's ancestors, and its descendants.
+Never its siblings. All conflict decisions route through `apps/bookings/services.py`, so
+the admin grid, the public picker, and the seed all agree.
 
 ## Auth reference
 
@@ -91,9 +122,16 @@ cd superadmin && npm install && npm run dev   # :5174
 cd frontend && npm install && npm run dev     # :3000
 ```
 
-Tests: `cd backend && python manage.py test apps.accounts` (17 passing).
+Then load the seed:
+
+```bash
+python manage.py seed          # 11 users, 3 venues, 8 courts, 10 bookings
+```
+
+Tests: `cd backend && python manage.py test` (67 passing).
 
 ## Changelog
 
+- **2026-08-17** — F02 backend: court tree, conflict engine, booking APIs. Per-feature seeds.
 - **2026-08-17** — F01 shipped across all four surfaces. Design system locked.
 - **2026-08-17** — Baseline created. Legacy code archived to `archive/v1`.

@@ -41,4 +41,18 @@ Avenue -> Court (Can be multiple or multiple Types) -> Booking for a certain cou
 Let's take three examples:
 * There is a futsal called Dhanyentari Futsal. It's a multi-sport hub. It has - futsal (2 courts), badminton (1 court), Swimming (1 pool). The owner / manager of this sports venue should be able to manage all of the platforms here (except swimming pool)
 * There is another futsal called Prime Futsal. It's a single venue with a single court. The owner/manager should be able to maange that platform here as well without any fuss. 
-* There is a futsal called Bhaktapur Futsal. It is a multi court system. Meaning, it can be used as a single 7-a-side futsal, or it can be used a two 5-a-side futsals. The owner should be able to manage the bookings of those futsals without any conflicting bookings between the two futsals. For example, if there is a booking for 1pm-2pm for a 5-a-side game, that time slot should not be available for the 7-a-side court and vice versa. If one booking is made for 1pm-2pm for a 7-a-side game, both courts for 5-a-side should be blocked. 
+* There is a futsal called Bhaktapur Futsal. It is a multi court system. Meaning, it can be used as a single 7-a-side futsal, or it can be used a two 5-a-side futsals. The owner should be able to manage the bookings of those futsals without any conflicting bookings between the two futsals. For example, if there is a booking for 1pm-2pm for a 5-a-side game, that time slot should not be available for the 7-a-side court and vice versa. If one booking is made for 1pm-2pm for a 7-a-side game, both courts for 5-a-side should be blocked.
+
+**Decisions:** Court parent/child tree for the Bhaktapur case. Full scope including player
+self-booking. No pricing in F02. Swimming pool listed but `is_bookable = false`.
+
+| Surface | Status | What shipped |
+|---|---|---|
+| backend | `[x]` | Sport, extended Venue, OpeningHours, Court tree, Booking, BlockedSlot, conflict engine with row-locking, availability generator, public + player + venue-admin APIs, 50 tests |
+| admin | `[ ]` | Next: day schedule grid, create/cancel booking, block slots, court management |
+| superadmin | `[ ]` | Next: cross-venue oversight |
+| frontend | `[ ]` | Next: venue list, venue detail with per-venue OG image, slot picker, my bookings |
+
+**The rule, as implemented:** a court's booking consumes itself, its ancestors, and its
+descendants, but never its siblings. Half A blocks Full Pitch and leaves Half B free;
+Full Pitch blocks both halves. Tests in `apps/bookings/tests.py` state this directly.

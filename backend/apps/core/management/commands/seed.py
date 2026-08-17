@@ -1,0 +1,306 @@
+"""Development seed data, one module-level function per feature.
+
+Idempotent: safe to re-run. Every account shares one password so you can sign in
+as anyone while developing. Refuses to run outside DEBUG.
+
+    python manage.py seed              # everything
+    python manage.py seed --only f01   # one feature
+    python manage.py seed --fresh      # wipe seeded rows first
+"""
+
+from datetime import datetime, time, timedelta
+
+from django.conf import settings
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.management.base import BaseCommand, CommandError
+from django.db import transaction
+from django.utils import timezone
+
+from apps.accounts.models import Membership, PlatformRole, User, VenueRole
+from apps.bookings.models import BlockedSlot, Booking, Source
+from apps.bookings.services import create_booking
+from apps.venues.models import Court, OpeningHours, Sport, Venue
+
+PASSWORD = "booksal-dev-2026"
+
+PLAYER_PHONES = ["9802400001", "9802400002", "9741500001"]
+
+
+def _user(phone, full_name, **extra):
+    existing = User.objects.by_phone(phone).first()
+    if existing:
+        return existing
+    return User.objects.create_user(phone, PASSWORD, full_name=full_name, **extra)
+
+
+def seed_f01(out):
+    """Accounts, venues, and per-venue RBAC."""
+    _user(
+        "9801000001",
+        "Rujal Shrestha",
+        platform_role=PlatformRole.ADMIN,
+        is_staff=True,
+        is_superuser=True,
+        email="rujal@booksal.app",
+        phone_verified=True,
+    )
+    _user(
+        "9801000002",
+        "Anuska Rai",
+        platform_role=PlatformRole.SUPPORT,
+        is_staff=True,
+        email="anuska@booksal.app",
+        phone_verified=True,
+    )
+
+    venues = {
+        "dhanyentari": Venue.objects.get_or_create(
+            slug="dhanyentari-futsal",
+            defaults={"name": "Dhanyentari Futsal", "city": "Kathmandu"},
+        )[0],
+        "prime": Venue.objects.get_or_create(
+            slug="prime-futsal", defaults={"name": "Prime Futsal", "city": "Lalitpur"}
+        )[0],
+        "bhaktapur": Venue.objects.get_or_create(
+            slug="bhaktapur-futsal",
+            defaults={"name": "Bhaktapur Futsal", "city": "Bhaktapur"},
+        )[0],
+    }
+
+    # (phone, name, venue key, role). Covers every role at least once, and one
+    # person working two venues, because that is the case panels get wrong.
+    staff = [
+        ("9841100001", "Deepak Maharjan", "dhanyentari", VenueRole.OWNER),
+        ("9841100002", "Sanjay Tamang", "dhanyentari", VenueRole.MANAGER),
+        ("9841100003", "Nirajan Basnet", "dhanyentari", VenueRole.STAFF),
+        ("9851200001", "Kiran Adhikari", "prime", VenueRole.OWNER),
+        ("9861300001", "Pratik Suwal", "bhaktapur", VenueRole.OWNER),
+        ("9861300002", "Sanjay Tamang", "bhaktapur", VenueRole.STAFF),
+    ]
+    for phone, name, key, role in staff:
+        Membership.objects.get_or_create(
+            user=_user(phone, name, phone_verified=True),
+            venue=venues[key],
+            defaults={"role": role},
+        )
+
+    # A staff member with one grant beyond their role, so permission overrides
+    # are exercised by real data rather than only by tests.
+    m = Membership.objects.get(
+        user=User.objects.by_phone("9841100003").get(), venue=venues["dhanyentari"]
+    )
+    if not m.extra_permissions:
+        m.extra_permissions = ["analytics.view"]
+        m.save(update_fields=["extra_permissions"])
+
+    players = list(
+        zip(
+            PLAYER_PHONES,
+            ["Sabin Gurung", "Prakriti Karki", "Bibek Thapa"],
+            ["sabin.gurung@gmail.com", "", "bibek.thapa@gmail.com"],
+        )
+    )
+    for phone, name, email in players:
+        _user(phone, name, email=email, phone_verified=True)
+
+    out(f"F01: {User.objects.count()} users, {Venue.objects.count()} venues, "
+        f"{Membership.objects.count()} memberships")
+
+
+def seed_f02(out):
+    """Sports, courts, opening hours, and a week of realistic bookings."""
+    sports = {
+        key: Sport.objects.get_or_create(
+            name=name, defaults={"default_slot_minutes": minutes}
+        )[0]
+        for key, name, minutes in [
+            ("futsal", "Futsal", 60),
+            ("badminton", "Badminton", 60),
+            ("basketball", "Basketball", 60),
+            ("cricket", "Cricket Net", 30),
+            ("swimming", "Swimming", 60),
+        ]
+    }
+
+    venues = {v.slug: v for v in Venue.objects.all()}
+    dhanyentari = venues["dhanyentari-futsal"]
+    prime = venues["prime-futsal"]
+    bhaktapur = venues["bhaktapur-futsal"]
+
+    details = {
+        "dhanyentari-futsal": {
+            "address": "Chakrapath, Maharajgunj, Kathmandu",
+            "phone": "+9779841100001",
+            "description": (
+                "A multi-sport hub off the Ring Road with two futsal pitches, a "
+                "badminton hall, and a 25 metre pool."
+            ),
+        },
+        "prime-futsal": {
+            "address": "Jhamsikhel, Lalitpur",
+            "phone": "+9779851200001",
+            "description": "A single covered futsal pitch, open early and late.",
+        },
+        "bhaktapur-futsal": {
+            "address": "Sallaghari, Bhaktapur",
+            "phone": "+9779861300001",
+            "description": (
+                "One full-size pitch that plays as a single 7-a-side or splits "
+                "into two 5-a-side courts."
+            ),
+        },
+    }
+    for slug, fields in details.items():
+        Venue.objects.filter(slug=slug).update(**fields)
+
+    # Opening hours. Dhanyentari opens earliest; Prime runs latest.
+    hours = {
+        dhanyentari: (time(6, 0), time(21, 0)),
+        prime: (time(6, 0), time(22, 0)),
+        bhaktapur: (time(6, 0), time(20, 0)),
+    }
+    for venue, (opens, closes) in hours.items():
+        for weekday in range(7):
+            OpeningHours.objects.get_or_create(
+                venue=venue,
+                weekday=weekday,
+                defaults={"opens_at": opens, "closes_at": closes},
+            )
+
+    def court(venue, sport, name, **kw):
+        return Court.objects.get_or_create(
+            venue=venue, name=name, defaults={"sport": sports[sport], **kw}
+        )[0]
+
+    # Dhanyentari: several sports, several courts, plus a pool it does not book.
+    court(dhanyentari, "futsal", "Futsal A", format="5-a-side", sort_order=1)
+    court(dhanyentari, "futsal", "Futsal B", format="5-a-side", sort_order=2)
+    court(dhanyentari, "badminton", "Badminton Court", format="singles", sort_order=3)
+    court(
+        dhanyentari,
+        "swimming",
+        "Swimming Pool",
+        format="25m",
+        is_bookable=False,
+        sort_order=4,
+    )
+
+    # Prime: one venue, one court. Must not feel heavier than it is.
+    court(prime, "futsal", "Main Pitch", format="5-a-side", sort_order=1)
+
+    # Bhaktapur: the tree. Booking a half consumes the full pitch and vice versa.
+    full = court(bhaktapur, "futsal", "Full Pitch", format="7-a-side", sort_order=1)
+    half_a = court(bhaktapur, "futsal", "Half A", format="5-a-side", sort_order=2)
+    half_b = court(bhaktapur, "futsal", "Half B", format="5-a-side", sort_order=3)
+    for half in (half_a, half_b):
+        if half.parent_id != full.pk:
+            half.parent = full
+            half.save(update_fields=["parent"])
+
+    if Booking.objects.exists():
+        out(
+            f"F02: {Sport.objects.count()} sports, {Court.objects.count()} courts, "
+            f"{Booking.objects.count()} bookings (existing, left alone)"
+        )
+        return
+
+    # By phone, not by role: venue staff also carry platform_role "player", so
+    # filtering on the role alone picks up owners and managers.
+    players = [User.objects.by_phone(p).get() for p in PLAYER_PHONES]
+    today = timezone.localtime(timezone.now()).date()
+
+    # Evenings book out first here, so weight the seed that way.
+    plan = [
+        (1, half_a, 18, 19, players[0], None),
+        (1, half_b, 18, 19, players[1], None),
+        (1, full, 19, 20, players[2], None),
+        (2, full, 17, 18, None, "Rajesh Shakya"),
+        (2, half_a, 19, 20, players[0], None),
+        (1, "prime-main", 7, 8, players[1], None),
+        (2, "prime-main", 20, 21, players[2], None),
+        (1, "dhanyentari-a", 18, 19, players[0], None),
+        (1, "dhanyentari-b", 18, 19, None, "Milan Shrestha"),
+        (3, "dhanyentari-badminton", 16, 17, players[1], None),
+    ]
+    lookup = {
+        "prime-main": Court.objects.get(venue=prime, name="Main Pitch"),
+        "dhanyentari-a": Court.objects.get(venue=dhanyentari, name="Futsal A"),
+        "dhanyentari-b": Court.objects.get(venue=dhanyentari, name="Futsal B"),
+        "dhanyentari-badminton": Court.objects.get(venue=dhanyentari, name="Badminton Court"),
+    }
+
+    tz = timezone.get_current_timezone()
+    made = 0
+    for offset, target, start_h, end_h, user, guest in plan:
+        c = lookup[target] if isinstance(target, str) else target
+        day = today + timedelta(days=offset)
+        start = timezone.make_aware(datetime.combine(day, time(start_h)), tz)
+        end = timezone.make_aware(datetime.combine(day, time(end_h)), tz)
+        try:
+            create_booking(
+                c,
+                start,
+                end,
+                user=user,
+                guest_name=guest or "",
+                source=Source.COUNTER if guest else Source.ONLINE,
+            )
+            made += 1
+        except DjangoValidationError:
+            # Slot already gone, or the venue is shut then. Seeds should not
+            # fight the conflict engine; skipping proves it is working.
+            pass
+
+    # One maintenance block, so blocked slots show up in both UIs.
+    BlockedSlot.objects.get_or_create(
+        court=full,
+        start_at=timezone.make_aware(datetime.combine(today + timedelta(days=2), time(6)), tz),
+        end_at=timezone.make_aware(datetime.combine(today + timedelta(days=2), time(8)), tz),
+        defaults={"reason": "Ground maintenance"},
+    )
+
+    out(
+        f"F02: {Sport.objects.count()} sports, {Court.objects.count()} courts, "
+        f"{made} bookings, 1 blocked slot"
+    )
+
+
+FEATURES = {"f01": seed_f01, "f02": seed_f02}
+
+
+class Command(BaseCommand):
+    help = "Load development seed data."
+
+    def add_arguments(self, parser):
+        parser.add_argument("--only", help="Comma-separated feature ids, e.g. f01,f02")
+        parser.add_argument(
+            "--fresh", action="store_true", help="Delete seeded rows before loading."
+        )
+
+    @transaction.atomic
+    def handle(self, *args, **opts):
+        if not settings.DEBUG:
+            raise CommandError("Refusing to seed with DEBUG=False.")
+
+        chosen = (
+            [f.strip() for f in opts["only"].split(",")] if opts["only"] else list(FEATURES)
+        )
+        unknown = set(chosen) - set(FEATURES)
+        if unknown:
+            raise CommandError(f"Unknown feature(s): {', '.join(sorted(unknown))}")
+
+        if opts["fresh"]:
+            Booking.objects.all().delete()
+            BlockedSlot.objects.all().delete()
+            Court.objects.all().delete()
+            Sport.objects.all().delete()
+            Venue.objects.all().delete()
+            User.objects.all().delete()
+            self.stdout.write(self.style.WARNING("Wiped seeded data."))
+
+        for key in chosen:
+            FEATURES[key](lambda m: self.stdout.write(self.style.SUCCESS(m)))
+
+        self.stdout.write(f"\nEvery seeded account uses the password: {PASSWORD}")
+        self.stdout.write("Platform admin  9801000001  |  Venue owner  9841100001")
+        self.stdout.write("Player          9802400001")
