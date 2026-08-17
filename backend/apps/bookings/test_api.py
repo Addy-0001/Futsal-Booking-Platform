@@ -305,3 +305,41 @@ class VenueAdminTests(ApiBase):
             phone="9801000001", password=PW, platform_role=PlatformRole.ADMIN
         )
         self.assertEqual(self.client_for(boss).get(self.url("bookings/")).status_code, 200)
+
+
+class PlatformOverviewTests(ApiBase):
+    def test_counts_are_per_venue(self):
+        boss = User.objects.create_user(
+            phone="9801000001", password=PW, platform_role=PlatformRole.ADMIN
+        )
+        Booking.objects.create(
+            court=self.half_a, start_at=at(self.day, 13), end_at=at(self.day, 14)
+        )
+        r = self.client_for(boss).get("/api/platform/venues/")
+        self.assertEqual(r.status_code, 200)
+
+        row = next(v for v in r.data if v["slug"] == "bhaktapur-futsal")
+        self.assertEqual(row["court_count"], 4)
+        self.assertEqual(row["staff_count"], 2)
+        self.assertEqual(row["upcoming_bookings"], 1)
+
+    def test_venue_staff_cannot_see_the_platform_view(self):
+        self.assertEqual(
+            self.client_for(self.owner).get("/api/platform/venues/").status_code, 403
+        )
+
+    def test_players_cannot_see_the_platform_view(self):
+        self.assertEqual(
+            self.client_for(self.player).get("/api/platform/venues/").status_code, 403
+        )
+
+    def test_inactive_venues_are_included(self):
+        boss = User.objects.create_user(
+            phone="9801000001", password=PW, platform_role=PlatformRole.ADMIN
+        )
+        Venue.objects.create(name="Closed Down Futsal", is_active=False)
+        r = self.client_for(boss).get("/api/platform/venues/")
+        self.assertIn("Closed Down Futsal", [v["name"] for v in r.data])
+        # ...but the public list still hides them.
+        pub = APIClient().get("/api/venues/")
+        self.assertNotIn("Closed Down Futsal", [v["name"] for v in pub.data])

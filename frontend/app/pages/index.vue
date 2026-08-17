@@ -19,8 +19,10 @@ useSeoMeta({
       <h1>An open court, near you, tonight.</h1>
       <p>Live availability from every venue on Booksal. Book in under a minute.</p>
       <div class="actions">
-        <AppButton @click="navigateTo('/register')">Create account</AppButton>
-        <AppButton variant="secondary" @click="navigateTo('/login')">Sign in</AppButton>
+        <AppButton @click="navigateTo('/venues')">Find a court</AppButton>
+        <AppButton variant="secondary" @click="navigateTo('/register')">
+          Create account
+        </AppButton>
       </div>
     </section>
   </main>

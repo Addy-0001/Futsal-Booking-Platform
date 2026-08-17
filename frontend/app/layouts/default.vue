@@ -12,7 +12,9 @@ async function signOut() {
     <header>
       <NuxtLink to="/" class="mark">Booksal</NuxtLink>
       <nav>
+        <NuxtLink to="/venues">Venues</NuxtLink>
         <template v-if="isAuthenticated">
+          <NuxtLink to="/account/bookings">Bookings</NuxtLink>
           <NuxtLink to="/account">{{ user.full_name || 'Account' }}</NuxtLink>
           <button type="button" @click="signOut">Sign out</button>
         </template>

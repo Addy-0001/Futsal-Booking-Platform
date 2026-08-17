@@ -27,22 +27,18 @@ Design system: `claude-cowork/design-system.md`, tokens in `claude-cowork/design
 
 ## Status
 
-**Phase:** F02 backend complete. Three UIs remain.
+**Phase:** F02 complete across all four surfaces. Awaiting F03.
 
 ### Done
 
 - [x] Baseline: folders, four apps scaffolded, legacy code archived on `archive/v1`
 - [x] Design system locked (Emil craft rules + taste pass); tokens shared across all three UIs
 - [x] **F01 Authentication and Authorization** — all four surfaces
-- [x] **F02 backend** — sports, court tree, opening hours, bookings, blocks, conflict engine,
-      availability, public + player + venue-admin APIs
+- [x] **F02 Venue and court system** — all four surfaces
 - [x] Seed data per feature: `manage.py seed`, documented in `claude-cowork/data/`
 
 ### Not done
 
-- [ ] **F02 admin panel** — day schedule grid, create/cancel booking, block slots, courts
-- [ ] **F02 public site** — venue list, venue detail with per-venue OG image, slot picker
-- [ ] **F02 superadmin** — cross-venue oversight
 - [ ] OTP over SMS. `User.phone_verified` exists; no provider wired, nothing sets it
 - [ ] Pricing and payments. Deliberately out of F02
 - [ ] Password reset, staff invite flow, RBAC management UI
@@ -51,11 +47,15 @@ Design system: `claude-cowork/design-system.md`, tokens in `claude-cowork/design
 
 ### Next step
 
-Build the three F02 UIs against the API below. The admin schedule grid is the one that
-matters most: it has to show *why* a slot is gone, not just that it is. `day_slots()`
-already returns `reason` (`booked` / `blocked` / `past`) and `held_by` (the court in the
-family that actually holds the time), so the grid can say "held by Full Pitch" rather
-than a bare grey box.
+Waiting on F03 in `features.md`. Pricing and payments are the obvious next thing, since
+F02 deliberately left money out and `Booking` has no amount on it yet.
+
+Two known gaps worth closing early:
+
+- Venues have an `image` field driving the OG tag, but nothing uploads one. The venue
+  cards fall back to a monogram tile.
+- Opening hours can only be edited in the Django admin. There is no UI for them yet,
+  and `venue.manage` exists but nothing consumes it.
 
 ## Seed data
 
@@ -128,10 +128,11 @@ Then load the seed:
 python manage.py seed          # 11 users, 3 venues, 8 courts, 10 bookings
 ```
 
-Tests: `cd backend && python manage.py test` (67 passing).
+Tests: `cd backend && python manage.py test` (71 passing).
 
 ## Changelog
 
+- **2026-08-17** — F02 UIs: admin schedule grid, public booking flow, platform oversight.
 - **2026-08-17** — F02 backend: court tree, conflict engine, booking APIs. Per-feature seeds.
 - **2026-08-17** — F01 shipped across all four surfaces. Design system locked.
 - **2026-08-17** — Baseline created. Legacy code archived to `archive/v1`.

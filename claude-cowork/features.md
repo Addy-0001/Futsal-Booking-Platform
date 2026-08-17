@@ -35,7 +35,7 @@ optional profile field. Full per-venue RBAC (chosen over a global role field).
 
 **Deferred to later features:** OTP delivery over SMS (schema has `phone_verified`, nothing
 writes it yet), password reset, staff invite flow, per-venue RBAC management UI.
-## F02 - Avenue and court system
+## F02 - Avenue and court system [x] DONE 2026-08-17
 We will have the following architecture setting up the futsal avenue and court. 
 Avenue -> Court (Can be multiple or multiple Types) -> Booking for a certain court. 
 Let's take three examples:
@@ -49,9 +49,9 @@ self-booking. No pricing in F02. Swimming pool listed but `is_bookable = false`.
 | Surface | Status | What shipped |
 |---|---|---|
 | backend | `[x]` | Sport, extended Venue, OpeningHours, Court tree, Booking, BlockedSlot, conflict engine with row-locking, availability generator, public + player + venue-admin APIs, 50 tests |
-| admin | `[ ]` | Next: day schedule grid, create/cancel booking, block slots, court management |
-| superadmin | `[ ]` | Next: cross-venue oversight |
-| frontend | `[ ]` | Next: venue list, venue detail with per-venue OG image, slot picker, my bookings |
+| admin | `[x]` | Day schedule grid that names the court holding each slot, walk-in booking, slot blocking, court management with parent picker, booking list with played/no-show/cancel |
+| superadmin | `[x]` | Cross-venue table with court, staff, and upcoming-booking counts; includes inactive venues |
+| frontend | `[x]` | Venue list with sport filters, venue detail with per-venue OG image and JSON-LD, 14-day slot picker, self-booking, my bookings |
 
 **The rule, as implemented:** a court's booking consumes itself, its ancestors, and its
 descendants, but never its siblings. Half A blocks Full Pitch and leaves Half B free;

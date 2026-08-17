@@ -24,7 +24,9 @@ const { user } = useAuth()
       </div>
     </dl>
 
-    <p class="note">Your bookings will appear here once venues go live.</p>
+    <p class="links">
+      <NuxtLink to="/account/bookings">Your bookings</NuxtLink>
+    </p>
   </main>
 </template>
 
@@ -71,9 +73,8 @@ dd {
   font-size: 14px;
 }
 
-.note {
+.links {
   margin-top: 28px;
   font-size: 14px;
-  color: var(--ink-2);
 }
 </style>

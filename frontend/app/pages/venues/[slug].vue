@@ -1,0 +1,551 @@
+<script setup>
+import { addDays, isoDate, labelForDate, time, upcomingDays } from '~/utils/format'
+
+const { public: cfg } = useRuntimeConfig()
+const route = useRoute()
+const { isAuthenticated } = useAuth()
+const api = useApi()
+
+const slug = route.params.slug
+const date = ref(route.query.date || isoDate())
+const days = upcomingDays(14)
+
+const { data: venue } = await useFetch(`/venues/${slug}/`, {
+  baseURL: cfg.apiBase,
+  // A missing venue must 404, not render an empty shell that search engines index.
+  onResponseError: () => {},
+})
+
+if (!venue.value) {
+  throw createError({ statusCode: 404, statusMessage: 'Venue not found', fatal: true })
+}
+
+const { data: availability, pending, refresh } = await useFetch(
+  () => `/venues/${slug}/availability/`,
+  { baseURL: cfg.apiBase, query: computed(() => ({ date: date.value })), default: () => ({ courts: [] }) },
+)
+
+const selected = ref(null)
+const booking = ref(false)
+const error = ref('')
+const justBooked = ref(null)
+
+watch(date, (value) => {
+  selected.value = null
+  justBooked.value = null
+  navigateTo({ query: { date: value } }, { replace: true })
+})
+
+// Non-bookable things (a pool) still belong on the page, just not in the picker.
+const showcase = computed(() => venue.value.courts.filter((c) => !c.is_bookable))
+
+const openToday = computed(() => {
+  const weekday = (new Date(`${date.value}T12:00:00`).getDay() + 6) % 7
+  return venue.value.hours.find((h) => h.weekday === weekday)
+})
+
+function pick(slot, court) {
+  if (!slot.is_available) return
+  error.value = ''
+  selected.value = { ...slot, court }
+}
+
+function reasonText(slot, court) {
+  if (slot.reason === 'past') return 'Past'
+  if (slot.reason === 'blocked') return 'Unavailable'
+  return slot.held_by && slot.held_by !== court.name ? 'In use' : 'Booked'
+}
+
+async function confirm() {
+  if (!isAuthenticated.value) {
+    return navigateTo({ path: '/login', query: { next: route.fullPath } })
+  }
+  booking.value = true
+  error.value = ''
+  try {
+    const made = await api('/bookings/', {
+      method: 'POST',
+      body: {
+        court: selected.value.court.id,
+        start_at: selected.value.start_at,
+        end_at: selected.value.end_at,
+      },
+    })
+    justBooked.value = made
+    selected.value = null
+    await refresh()
+  } catch (e) {
+    error.value = e.message
+  } finally {
+    booking.value = false
+  }
+}
+
+const ogImage = computed(() =>
+  venue.value.image
+    ? venue.value.image.startsWith('http')
+      ? venue.value.image
+      : `${cfg.siteUrl}${venue.value.image}`
+    : undefined,
+)
+
+useSeoMeta({
+  title: () => `${venue.value.name}, ${venue.value.city} | Booksal`,
+  description: () =>
+    venue.value.description ||
+    `Book ${venue.value.sports.join(', ')} at ${venue.value.name} in ${venue.value.city}.`,
+  ogTitle: () => venue.value.name,
+  ogDescription: () =>
+    venue.value.description || `Book a court at ${venue.value.name}, ${venue.value.city}.`,
+  ogImage,
+  ogUrl: () => `${cfg.siteUrl}/venues/${slug}`,
+  ogType: 'website',
+  twitterCard: 'summary_large_image',
+})
+
+// Rich result for a local sports venue.
+useHead({
+  script: [
+    {
+      type: 'application/ld+json',
+      innerHTML: computed(() =>
+        JSON.stringify({
+          '@context': 'https://schema.org',
+          '@type': 'SportsActivityLocation',
+          name: venue.value.name,
+          description: venue.value.description || undefined,
+          image: ogImage.value,
+          telephone: venue.value.phone || undefined,
+          address: {
+            '@type': 'PostalAddress',
+            streetAddress: venue.value.address || undefined,
+            addressLocality: venue.value.city,
+            addressCountry: 'NP',
+          },
+          openingHoursSpecification: venue.value.hours.map((h) => ({
+            '@type': 'OpeningHoursSpecification',
+            dayOfWeek: h.weekday_name,
+            opens: h.opens_at,
+            closes: h.closes_at,
+          })),
+        }),
+      ),
+    },
+  ],
+})
+</script>
+
+<template>
+  <main>
+    <NuxtLink to="/venues" class="back">&larr; All venues</NuxtLink>
+
+    <header class="hero">
+      <img v-if="venue.image" :src="venue.image" :alt="venue.name" />
+      <div>
+        <h1>{{ venue.name }}</h1>
+        <p class="where">{{ venue.address || venue.city }}</p>
+        <p v-if="venue.description" class="desc">{{ venue.description }}</p>
+        <p v-if="venue.phone" class="phone mono">{{ venue.phone }}</p>
+      </div>
+    </header>
+
+    <section v-if="showcase.length" class="also">
+      <h2>Also here</h2>
+      <p>
+        {{ showcase.map((c) => c.name).join(', ') }} &mdash; available at the venue, not
+        bookable online.
+      </p>
+    </section>
+
+    <section class="booking">
+      <h2>Pick a time</h2>
+
+      <div class="strip" role="group" aria-label="Choose a date">
+        <button
+          v-for="d in days"
+          :key="d.iso"
+          type="button"
+          :aria-pressed="date === d.iso"
+          @click="date = d.iso"
+        >
+          <span class="wd">{{ d.weekday }}</span>
+          <span class="dn mono">{{ d.dayNum }}</span>
+        </button>
+      </div>
+
+      <p class="dayline">
+        {{ labelForDate(date) }}
+        <span v-if="openToday" class="mono muted">
+          {{ openToday.opens_at.slice(0, 5) }}-{{ openToday.closes_at.slice(0, 5) }}
+        </span>
+      </p>
+
+      <p v-if="justBooked" class="ok" role="status">
+        Booked. {{ justBooked.court_name }},
+        {{ time(justBooked.start_at) }} to {{ time(justBooked.end_at) }}.
+        <NuxtLink to="/account/bookings">See your bookings</NuxtLink>
+      </p>
+
+      <div v-if="pending" class="skeleton" />
+
+      <p v-else-if="!availability.courts.length" class="empty">
+        Closed on this day. Try another date.
+      </p>
+
+      <div v-else class="courts">
+        <article v-for="entry in availability.courts" :key="entry.court.id">
+          <header>
+            <h3>{{ entry.court.name }}</h3>
+            <p v-if="entry.court.format">{{ entry.court.format }}</p>
+          </header>
+
+          <ul>
+            <li v-for="slot in entry.slots" :key="slot.start_at">
+              <button
+                type="button"
+                :class="{
+                  free: slot.is_available,
+                  on: selected?.start_at === slot.start_at && selected?.court.id === entry.court.id,
+                }"
+                :disabled="!slot.is_available"
+                @click="pick(slot, entry.court)"
+              >
+                <span class="mono">{{ time(slot.start_at) }}</span>
+                <small v-if="!slot.is_available">{{ reasonText(slot, entry.court) }}</small>
+              </button>
+            </li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- Sticky confirm bar: on a phone the chosen slot scrolls out of view otherwise. -->
+    <div v-if="selected" class="confirm">
+      <div>
+        <p class="pick">{{ selected.court.name }}</p>
+        <p class="picktime mono">
+          {{ labelForDate(date) }}, {{ time(selected.start_at) }} to {{ time(selected.end_at) }}
+        </p>
+      </div>
+      <AppButton :loading="booking" @click="confirm">
+        {{ isAuthenticated ? 'Confirm booking' : 'Sign in to book' }}
+      </AppButton>
+    </div>
+
+    <p v-if="error" class="alert" role="alert">{{ error }}</p>
+  </main>
+</template>
+
+<style scoped>
+main {
+  flex: 1;
+  width: 100%;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 24px 20px 120px;
+}
+
+.back {
+  font-size: 13.5px;
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.hero {
+  display: grid;
+  gap: 20px;
+  margin: 18px 0 36px;
+}
+
+@media (min-width: 720px) {
+  .hero {
+    grid-template-columns: 300px 1fr;
+    align-items: start;
+  }
+}
+
+.hero img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--r-md);
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(1.6rem, 4vw, 2.1rem);
+  letter-spacing: -0.03em;
+}
+
+.where {
+  margin: 6px 0 0;
+  color: var(--ink-2);
+  font-size: 14.5px;
+}
+
+.desc {
+  margin: 14px 0 0;
+  max-width: 55ch;
+  font-size: 15px;
+}
+
+.phone {
+  margin: 12px 0 0;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.also {
+  padding: 14px 16px;
+  margin-bottom: 32px;
+  background: var(--surface-2);
+  border-radius: var(--r-md);
+}
+
+.also h2 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.also p {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+.booking h2 {
+  margin: 0 0 14px;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+
+.strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  scroll-snap-type: x proximity;
+}
+
+.strip button {
+  flex: 0 0 auto;
+  display: grid;
+  gap: 2px;
+  justify-items: center;
+  width: 56px;
+  padding: 9px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  cursor: pointer;
+  scroll-snap-align: start;
+  transition:
+    transform var(--dur-press) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+
+.strip button:active {
+  transform: scale(0.98);
+}
+
+.strip button[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+.wd {
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.7;
+}
+
+.dn {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.dayline {
+  margin: 16px 0 12px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.muted {
+  margin-left: 8px;
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.courts {
+  display: grid;
+  gap: 22px;
+}
+
+.courts header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+h3 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.courts header p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.courts ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(auto-fill, minmax(86px, 1fr));
+}
+
+.courts li button {
+  width: 100%;
+  display: grid;
+  gap: 1px;
+  padding: 9px 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  font-size: 13.5px;
+  cursor: pointer;
+  transition:
+    transform var(--dur-press) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+.courts li button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.courts li button:disabled {
+  background: var(--surface-2);
+  color: var(--ink-2);
+  cursor: not-allowed;
+}
+
+.courts li button small {
+  font-size: 10.5px;
+  opacity: 0.8;
+}
+
+.free {
+  border-color: var(--brand) !important;
+  color: var(--brand);
+}
+
+.on {
+  background: var(--brand) !important;
+  border-color: var(--brand) !important;
+  color: #fff !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .free:hover {
+    background: var(--brand-soft);
+  }
+}
+
+.confirm {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  z-index: 10;
+  width: min(560px, calc(100vw - 32px));
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-md);
+  animation: rise var(--dur-slow) var(--ease-out);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .confirm {
+    animation: none;
+  }
+}
+
+.pick {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.picktime {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+.confirm :deep(.btn) {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.ok {
+  margin: 0 0 16px;
+  padding: 11px 13px;
+  font-size: 14px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  border-radius: var(--r-sm);
+}
+
+.alert {
+  margin: 16px 0 0;
+  padding: 11px 13px;
+  font-size: 14px;
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-radius: var(--r-sm);
+}
+
+.empty {
+  padding: 40px 16px;
+  text-align: center;
+  color: var(--ink-2);
+  border: 1px dashed var(--line);
+  border-radius: var(--r-md);
+}
+
+.skeleton {
+  height: 200px;
+  border-radius: var(--r-md);
+  background: linear-gradient(90deg, var(--surface-2), var(--surface), var(--surface-2));
+  background-size: 200% 100%;
+  animation: shimmer 1.2s linear infinite;
+}
+
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+</style>

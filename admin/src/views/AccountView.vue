@@ -30,7 +30,9 @@ const CAPABILITIES = [
         {{ c.label }}
       </li>
     </ul>
-    <p class="note">Booking and court tools arrive with F02.</p>
+    <p class="note">
+      Permissions are set by your venue owner. The API enforces them on every request.
+    </p>
   </section>
 </template>
 

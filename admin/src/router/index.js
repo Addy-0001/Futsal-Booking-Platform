@@ -1,12 +1,34 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 import { useAuth } from '@/stores/auth'
-import DashboardView from '@/views/DashboardView.vue'
+import ScheduleView from '@/views/ScheduleView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
-    { path: '/', name: 'dashboard', component: DashboardView },
+    {
+      path: '/',
+      name: 'schedule',
+      component: ScheduleView,
+      meta: { nav: 'Schedule', permission: 'booking.view' },
+    },
+    {
+      path: '/bookings',
+      name: 'bookings',
+      component: () => import('@/views/BookingsView.vue'),
+      meta: { nav: 'Bookings', permission: 'booking.view' },
+    },
+    {
+      path: '/courts',
+      name: 'courts',
+      component: () => import('@/views/CourtsView.vue'),
+      meta: { nav: 'Courts', permission: 'court.manage' },
+    },
+    {
+      path: '/account',
+      name: 'account',
+      component: () => import('@/views/AccountView.vue'),
+    },
     {
       path: '/login',
       name: 'login',
@@ -22,15 +44,14 @@ router.beforeEach(async (to) => {
   if (!auth.ready) await auth.load()
 
   if (to.meta.public) {
-    return auth.isAuthenticated ? { name: 'dashboard' } : true
+    return auth.isAuthenticated ? { name: 'schedule' } : true
   }
   if (!auth.isAuthenticated) {
     return { name: 'login', query: to.fullPath === '/' ? {} : { next: to.fullPath } }
   }
-  // A route may declare `meta.permission`; the guard enforces it, but the
-  // backend re-checks on every call. Client-side gating is UX, not security.
+  // Client-side gating is UX. The API re-checks every call.
   if (to.meta.permission && !auth.can(to.meta.permission)) {
-    return { name: 'dashboard' }
+    return { name: 'account' }
   }
   return true
 })

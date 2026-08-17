@@ -1,7 +1,8 @@
 from datetime import date
 
-from django.db.models import Prefetch
+from django.db.models import Count, Prefetch, Q
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
@@ -9,7 +10,8 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import Perm
-from apps.accounts.permissions import HasVenuePermission
+from apps.accounts.permissions import HasVenuePermission, IsPlatformAdmin
+from apps.bookings.models import Status
 from apps.bookings.serializers import SlotSerializer
 from apps.bookings.services import day_slots
 
@@ -93,6 +95,50 @@ class VenueViewSet(viewsets.ReadOnlyModelViewSet):
                     for c in courts
                 ],
             }
+        )
+
+
+class PlatformVenueView(APIView):
+    """Every venue with its counts, for the platform panel.
+
+    Includes inactive venues, which the public list hides.
+    """
+
+    permission_classes = [IsPlatformAdmin]
+
+    def get(self, request):
+        upcoming = Count(
+            "courts__bookings",
+            filter=Q(courts__bookings__start_at__gte=timezone.now())
+            & ~Q(courts__bookings__status=Status.CANCELLED),
+            distinct=True,
+        )
+        venues = (
+            Venue.objects.annotate(
+                court_count=Count("courts", filter=Q(courts__is_active=True), distinct=True),
+                upcoming_bookings=upcoming,
+                staff_count=Count("members", filter=Q(members__is_active=True), distinct=True),
+            )
+            .prefetch_related(
+                Prefetch(
+                    "courts",
+                    queryset=Court.objects.filter(is_active=True).select_related("sport"),
+                )
+            )
+            .order_by("name")
+        )
+
+        return Response(
+            [
+                {
+                    **VenueListSerializer(v).data,
+                    "is_active": v.is_active,
+                    "court_count": v.court_count,
+                    "staff_count": v.staff_count,
+                    "upcoming_bookings": v.upcoming_bookings,
+                }
+                for v in venues
+            ]
         )
 
 
