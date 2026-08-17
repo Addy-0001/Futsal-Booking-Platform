@@ -14,6 +14,12 @@ const router = createRouter({
       meta: { nav: 'Venues' },
     },
     {
+      path: '/revenue',
+      name: 'revenue',
+      component: () => import('@/views/RevenueView.vue'),
+      meta: { nav: 'Revenue', adminOnly: true },
+    },
+    {
       path: '/login',
       name: 'login',
       component: () => import('@/views/LoginView.vue'),

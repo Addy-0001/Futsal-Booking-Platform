@@ -124,8 +124,22 @@ def create_booking(court, start, end, *, user=None, created_by=None, allow_past=
     if blocked:
         raise SlotUnavailable({"start_at": "That time has been blocked by the venue."})
 
+    # Price is resolved and frozen here, under the same lock, so the number a
+    # player was shown is the number they are billed.
+    from apps.pricing.services import advance_due, quote
+
+    priced = quote(court, start, end)
+
     return Booking.objects.create(
-        court=court, start_at=start, end_at=end, user=user, created_by=created_by, **extra
+        court=court,
+        start_at=start,
+        end_at=end,
+        user=user,
+        created_by=created_by,
+        price=priced["amount"],
+        price_breakdown=priced["breakdown"],
+        advance_due=advance_due(court.venue, priced["amount"]),
+        **extra,
     )
 
 

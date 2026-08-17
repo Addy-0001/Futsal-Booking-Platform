@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     'apps.venues',
     'apps.core',
     'apps.bookings',
+    'apps.pricing',
 ]
 
 AUTH_USER_MODEL = 'accounts.User'

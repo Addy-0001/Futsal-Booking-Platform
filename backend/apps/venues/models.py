@@ -45,6 +45,16 @@ class Venue(models.Model):
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    # What the venue asks for up front. Advisory: there is no gateway, so staff
+    # record the advance when it actually arrives.
+    ADVANCE_TYPES = [
+        ("none", "No advance"),
+        ("flat", "Fixed amount"),
+        ("percent", "Percentage of the total"),
+    ]
+    advance_type = models.CharField(max_length=8, choices=ADVANCE_TYPES, default="none")
+    advance_value = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
     class Meta:
         ordering = ("name",)
 

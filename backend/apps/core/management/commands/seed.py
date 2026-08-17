@@ -9,6 +9,7 @@ as anyone while developing. Refuses to run outside DEBUG.
 """
 
 from datetime import datetime, time, timedelta
+from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -19,6 +20,9 @@ from django.utils import timezone
 from apps.accounts.models import Membership, PlatformRole, User, VenueRole
 from apps.bookings.models import BlockedSlot, Booking, Source
 from apps.bookings.services import create_booking
+from apps.pricing.models import AppliesOn, Holiday, PriceRule, RuleKind
+from apps.pricing.payments import Method, Payment
+from apps.pricing.services import advance_due, quote
 from apps.venues.models import Court, OpeningHours, Sport, Venue
 
 PASSWORD = "booksal-dev-2026"
@@ -265,7 +269,123 @@ def seed_f02(out):
     )
 
 
-FEATURES = {"f01": seed_f01, "f02": seed_f02}
+def seed_f03(out):
+    """Pricing brackets, holiday rates, advances, and recorded payments."""
+    venues = {v.slug: v for v in Venue.objects.all()}
+    dhanyentari = venues["dhanyentari-futsal"]
+    prime = venues["prime-futsal"]
+    bhaktapur = venues["bhaktapur-futsal"]
+
+    def rule(venue, name, **kw):
+        return PriceRule.objects.get_or_create(venue=venue, name=name, defaults=kw)[0]
+
+    # Dhanyentari: the three brackets from the brief, plus weekend and holiday
+    # surcharges. Badminton is priced separately and cheaper.
+    rule(dhanyentari, "Morning", amount=Decimal("1200"), starts_at=time(6), ends_at=time(11))
+    rule(dhanyentari, "Daytime", amount=Decimal("1000"), starts_at=time(11), ends_at=time(17))
+    rule(dhanyentari, "Evening", amount=Decimal("1500"), starts_at=time(17), ends_at=time(21))
+    rule(
+        dhanyentari,
+        "Public holiday",
+        kind=RuleKind.SURCHARGE,
+        applies_on=AppliesOn.HOLIDAY,
+        multiplier=Decimal("2"),
+    )
+    rule(
+        dhanyentari,
+        "Weekend evenings",
+        kind=RuleKind.SURCHARGE,
+        applies_on=AppliesOn.WEEKDAYS,
+        weekdays=[5, 6],
+        starts_at=time(17),
+        ends_at=time(21),
+        multiplier=Decimal("1.25"),
+    )
+    badminton = Court.objects.filter(venue=dhanyentari, name="Badminton Court").first()
+    if badminton:
+        rule(dhanyentari, "Badminton", court=badminton, amount=Decimal("600"))
+
+    # Prime: one flat rate all day. The simple venue stays simple.
+    rule(prime, "Standard", amount=Decimal("1100"))
+
+    # Bhaktapur: the full pitch costs more than a half, so the court tree and
+    # the price tree line up.
+    full = Court.objects.filter(venue=bhaktapur, name="Full Pitch").first()
+    rule(bhaktapur, "Half court", amount=Decimal("900"), starts_at=time(6), ends_at=time(17))
+    rule(
+        bhaktapur, "Half court evening", amount=Decimal("1300"), starts_at=time(17), ends_at=time(20)
+    )
+    if full:
+        rule(bhaktapur, "Full pitch", court=full, amount=Decimal("1600"),
+             starts_at=time(6), ends_at=time(17))
+        rule(bhaktapur, "Full pitch evening", court=full, amount=Decimal("2200"),
+             starts_at=time(17), ends_at=time(20))
+    rule(
+        bhaktapur,
+        "Public holiday",
+        kind=RuleKind.SURCHARGE,
+        applies_on=AppliesOn.HOLIDAY,
+        multiplier=Decimal("2"),
+    )
+
+    # A holiday inside the seeded booking window, so surcharges are visible.
+    today = timezone.localtime(timezone.now()).date()
+    for venue in (dhanyentari, bhaktapur):
+        Holiday.objects.get_or_create(
+            venue=venue, date=today + timedelta(days=3), defaults={"name": "Constitution Day"}
+        )
+
+    # Bhaktapur asks for 30% up front; Prime takes a flat 500; Dhanyentari
+    # collects after the game. All three policies exercised.
+    Venue.objects.filter(pk=bhaktapur.pk).update(advance_type="percent", advance_value=30)
+    Venue.objects.filter(pk=prime.pk).update(advance_type="flat", advance_value=500)
+
+    # Re-price bookings made before F03 existed, so the seed is coherent.
+    repriced = 0
+    for booking in Booking.objects.select_related("court__venue", "court__sport"):
+        if booking.price is not None:
+            continue
+        priced = quote(booking.court, booking.start_at, booking.end_at)
+        booking.price = priced["amount"]
+        booking.price_breakdown = priced["breakdown"]
+        booking.advance_due = advance_due(booking.court.venue, priced["amount"])
+        booking.save(update_fields=["price", "price_breakdown", "advance_due"])
+        repriced += 1
+
+    if Payment.objects.exists():
+        out(f"F03: {PriceRule.objects.count()} price rules, payments already present")
+        return
+
+    staff = User.objects.by_phone("9861300002").first()
+    priced = list(Booking.objects.filter(price__isnull=False).order_by("start_at"))
+
+    # A realistic spread: some settled, some part-paid on an advance, some still
+    # owing. An empty payments table would make the admin screens look broken.
+    made = 0
+    for i, booking in enumerate(priced):
+        if i % 3 == 0:
+            Payment.objects.create(
+                booking=booking, amount=booking.price, method=Method.CASH, recorded_by=staff
+            )
+            made += 1
+        elif i % 3 == 1 and booking.advance_due > 0:
+            Payment.objects.create(
+                booking=booking,
+                amount=booking.advance_due,
+                method=Method.ESEWA,
+                is_advance=True,
+                note="Advance to hold the slot",
+                recorded_by=staff,
+            )
+            made += 1
+
+    out(
+        f"F03: {PriceRule.objects.count()} price rules, {Holiday.objects.count()} holidays, "
+        f"{repriced} bookings priced, {made} payments"
+    )
+
+
+FEATURES = {"f01": seed_f01, "f02": seed_f02, "f03": seed_f03}
 
 
 class Command(BaseCommand):
@@ -290,6 +410,9 @@ class Command(BaseCommand):
             raise CommandError(f"Unknown feature(s): {', '.join(sorted(unknown))}")
 
         if opts["fresh"]:
+            Payment.objects.all().delete()
+            PriceRule.objects.all().delete()
+            Holiday.objects.all().delete()
             Booking.objects.all().delete()
             BlockedSlot.objects.all().delete()
             Court.objects.all().delete()

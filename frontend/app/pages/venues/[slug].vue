@@ -1,5 +1,5 @@
 <script setup>
-import { addDays, isoDate, labelForDate, time, upcomingDays } from '~/utils/format'
+import { isoDate, labelForDate, money, time, upcomingDays } from '~/utils/format'
 
 const { public: cfg } = useRuntimeConfig()
 const route = useRoute()
@@ -26,6 +26,7 @@ const { data: availability, pending, refresh } = await useFetch(
 )
 
 const selected = ref(null)
+const advanceDue = ref(null)
 const booking = ref(false)
 const error = ref('')
 const justBooked = ref(null)
@@ -44,10 +45,24 @@ const openToday = computed(() => {
   return venue.value.hours.find((h) => h.weekday === weekday)
 })
 
-function pick(slot, court) {
+async function pick(slot, court) {
   if (!slot.is_available) return
   error.value = ''
   selected.value = { ...slot, court }
+  advanceDue.value = null
+
+  // Ask what the venue wants up front. Public endpoint, so this works before
+  // sign-in and the player is never surprised at the counter.
+  try {
+    const q = await api('/quote/', {
+      method: 'POST',
+      body: { court: court.id, start_at: slot.start_at, end_at: slot.end_at },
+      auth: false,
+    })
+    if (Number(q.advance_due) > 0) advanceDue.value = q.advance_due
+  } catch {
+    // Price is already shown on the slot; the advance hint is a bonus.
+  }
 }
 
 function reasonText(slot, court) {
@@ -178,11 +193,18 @@ useHead({
         <span v-if="openToday" class="mono muted">
           {{ openToday.opens_at.slice(0, 5) }}-{{ openToday.closes_at.slice(0, 5) }}
         </span>
+        <span v-if="availability.is_holiday" class="holiday">Holiday rates</span>
       </p>
 
       <p v-if="justBooked" class="ok" role="status">
         Booked. {{ justBooked.court_name }},
-        {{ time(justBooked.start_at) }} to {{ time(justBooked.end_at) }}.
+        {{ time(justBooked.start_at) }} to {{ time(justBooked.end_at) }}<template
+          v-if="justBooked.price"
+        >, {{ money(justBooked.price) }}</template>.
+        <template v-if="Number(justBooked.advance_due) > 0">
+          The venue asks for {{ money(justBooked.advance_due) }} up front.
+        </template>
+        <template v-else>Pay at the venue.</template>
         <NuxtLink to="/account/bookings">See your bookings</NuxtLink>
       </p>
 
@@ -212,6 +234,7 @@ useHead({
               >
                 <span class="mono">{{ time(slot.start_at) }}</span>
                 <small v-if="!slot.is_available">{{ reasonText(slot, entry.court) }}</small>
+                <small v-else-if="slot.price" class="mono price">{{ money(slot.price) }}</small>
               </button>
             </li>
           </ul>
@@ -225,6 +248,10 @@ useHead({
         <p class="pick">{{ selected.court.name }}</p>
         <p class="picktime mono">
           {{ labelForDate(date) }}, {{ time(selected.start_at) }} to {{ time(selected.end_at) }}
+        </p>
+        <p v-if="selected.price" class="pickprice mono">
+          {{ money(selected.price) }}
+          <span v-if="advanceDue" class="muted"> &middot; {{ money(advanceDue) }} up front</span>
         </p>
       </div>
       <AppButton :loading="booking" @click="confirm">
@@ -502,6 +529,27 @@ h3 {
   margin: 2px 0 0;
   font-size: 12.5px;
   color: var(--ink-2);
+}
+
+.pickprice {
+  margin: 3px 0 0;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.holiday {
+  margin-left: 10px;
+  padding: 2px 9px;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: var(--r-full);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.price {
+  color: var(--brand);
+  font-weight: 500;
 }
 
 .confirm :deep(.btn) {

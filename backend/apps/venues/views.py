@@ -14,6 +14,7 @@ from apps.accounts.permissions import HasVenuePermission, IsPlatformAdmin
 from apps.bookings.models import Status
 from apps.bookings.serializers import SlotSerializer
 from apps.bookings.services import day_slots
+from apps.pricing.services import day_prices, holiday_dates, rules_for
 
 from .models import Court, Sport, Venue
 from .serializers import (
@@ -83,14 +84,21 @@ class VenueViewSet(viewsets.ReadOnlyModelViewSet):
         if sport := request.query_params.get("sport"):
             courts = courts.filter(sport__slug=sport)
 
+        # Fetch pricing once for the whole day rather than per slot.
+        rules = rules_for(venue)
+        holidays = holiday_dates(venue, {on})
+
         return Response(
             {
                 "venue": venue.slug,
                 "date": on.isoformat(),
+                "is_holiday": on in holidays,
                 "courts": [
                     {
                         "court": CourtSerializer(c).data,
-                        "slots": SlotSerializer(day_slots(c, on), many=True).data,
+                        "slots": SlotSerializer(
+                            day_prices(c, day_slots(c, on), rules, holidays), many=True
+                        ).data,
                     }
                     for c in courts
                 ],

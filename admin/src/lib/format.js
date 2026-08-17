@@ -34,3 +34,11 @@ export function relativeDay(iso) {
   if (iso === addDays(today, -1)) return 'Yesterday'
   return DAY.format(new Date(`${iso}T12:00:00`))
 }
+
+/** Nepali rupees. Bare "Rs." because NPR renders as "NPR" in most locales. */
+export function money(value) {
+  if (value === null || value === undefined || value === '') return '—'
+  return `Rs. ${Number(value).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
+}
+
+export const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']

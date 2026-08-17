@@ -15,6 +15,7 @@ class SlotSerializer(serializers.Serializer):
     reason = serializers.CharField(allow_null=True)
     held_by = serializers.CharField(allow_null=True)
     booking_id = serializers.IntegerField(allow_null=True)
+    price = serializers.DecimalField(max_digits=10, decimal_places=2, allow_null=True)
 
 
 class BookingSerializer(serializers.ModelSerializer):
@@ -23,6 +24,10 @@ class BookingSerializer(serializers.ModelSerializer):
     venue_slug = serializers.CharField(source="court.venue.slug", read_only=True)
     sport_name = serializers.CharField(source="court.sport.name", read_only=True)
     who = serializers.CharField(read_only=True)
+    amount_paid = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    balance = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    payment_status = serializers.CharField(read_only=True)
+    payments = serializers.SerializerMethodField()
 
     class Meta:
         model = Booking
@@ -41,9 +46,21 @@ class BookingSerializer(serializers.ModelSerializer):
             "guest_name",
             "guest_phone",
             "notes",
+            "price",
+            "price_breakdown",
+            "advance_due",
+            "amount_paid",
+            "balance",
+            "payment_status",
+            "payments",
             "created_at",
         )
         read_only_fields = fields
+
+    def get_payments(self, obj):
+        from apps.pricing.serializers import PaymentSerializer
+
+        return PaymentSerializer(obj.payments.all(), many=True).data
 
 
 class BookingCreateSerializer(serializers.Serializer):

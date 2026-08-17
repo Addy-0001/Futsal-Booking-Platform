@@ -19,6 +19,18 @@ const router = createRouter({
       meta: { nav: 'Bookings', permission: 'booking.view' },
     },
     {
+      path: '/takings',
+      name: 'takings',
+      component: () => import('@/views/TakingsView.vue'),
+      meta: { nav: 'Takings', permission: 'payment.record' },
+    },
+    {
+      path: '/pricing',
+      name: 'pricing',
+      component: () => import('@/views/PricingView.vue'),
+      meta: { nav: 'Pricing', permission: 'pricing.manage' },
+    },
+    {
       path: '/courts',
       name: 'courts',
       component: () => import('@/views/CourtsView.vue'),

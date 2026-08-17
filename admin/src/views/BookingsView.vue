@@ -2,7 +2,9 @@
 import { computed, ref, watch } from 'vue'
 
 import AppButton from '@/components/AppButton.vue'
-import { day, isoDate, range } from '@/lib/format'
+import AppDialog from '@/components/AppDialog.vue'
+import AppField from '@/components/AppField.vue'
+import { day, isoDate, money, range } from '@/lib/format'
 import { api } from '@/lib/api'
 import { useAuth } from '@/stores/auth'
 
@@ -14,7 +16,28 @@ const bookings = ref([])
 const loading = ref(false)
 const loadError = ref('')
 
+const paying = ref(null)
+const form = ref({ amount: '', method: 'cash', is_advance: false, note: '' })
+const saving = ref(false)
+const formError = ref('')
+const fieldErrors = ref({})
+
 const venueId = computed(() => auth.activeVenue?.venue)
+
+const METHODS = [
+  ['cash', 'Cash'],
+  ['esewa', 'eSewa'],
+  ['khalti', 'Khalti'],
+  ['bank', 'Bank transfer'],
+  ['other', 'Other'],
+]
+
+const STATUS_LABEL = {
+  paid: 'Paid',
+  partial: 'Part paid',
+  unpaid: 'Unpaid',
+  unpriced: 'No price set',
+}
 
 async function load() {
   if (!venueId.value) return
@@ -46,6 +69,38 @@ async function setStatus(booking, status) {
   })
   await load()
 }
+
+function openPayment(booking) {
+  paying.value = booking
+  formError.value = ''
+  fieldErrors.value = {}
+  // Default to whatever is still owed: the common case is settling in full.
+  form.value = {
+    amount: booking.balance > 0 ? String(booking.balance) : '',
+    method: 'cash',
+    is_advance: booking.payment_status === 'unpaid' && Number(booking.advance_due) > 0,
+    note: '',
+  }
+}
+
+async function recordPayment() {
+  saving.value = true
+  formError.value = ''
+  fieldErrors.value = {}
+  try {
+    await api(`/admin/venues/${venueId.value}/payments/`, {
+      method: 'POST',
+      body: { booking: paying.value.id, ...form.value },
+    })
+    paying.value = null
+    await load()
+  } catch (e) {
+    fieldErrors.value = e.fields || {}
+    formError.value = e.message
+  } finally {
+    saving.value = false
+  }
+}
 </script>
 
 <template>
@@ -73,6 +128,7 @@ async function setStatus(booking, status) {
     <ul v-else class="list">
       <li v-for="b in bookings" :key="b.id" :class="{ off: b.status === 'cancelled' }">
         <span class="mono when">{{ range(b.start_at, b.end_at) }}</span>
+
         <div class="what">
           <p class="who">
             {{ b.who }}
@@ -88,13 +144,95 @@ async function setStatus(booking, status) {
           <p v-if="b.notes" class="meta">{{ b.notes }}</p>
         </div>
 
-        <div v-if="auth.can('booking.cancel') && b.status === 'confirmed'" class="actions">
-          <AppButton variant="ghost" @click="setStatus(b, 'completed')">Played</AppButton>
-          <AppButton variant="ghost" @click="setStatus(b, 'no_show')">No show</AppButton>
-          <AppButton variant="secondary" @click="cancel(b)">Cancel</AppButton>
+        <div class="pay" :class="b.payment_status">
+          <p class="amount mono">{{ money(b.price) }}</p>
+          <p class="state">
+            {{ STATUS_LABEL[b.payment_status] }}
+            <template v-if="b.payment_status === 'partial'">
+              &middot; {{ money(b.balance) }} left
+            </template>
+          </p>
+          <p v-if="b.payment_status === 'unpaid' && Number(b.advance_due) > 0" class="state">
+            {{ money(b.advance_due) }} advance expected
+          </p>
+        </div>
+
+        <div class="actions">
+          <AppButton
+            v-if="auth.can('payment.record') && b.status !== 'cancelled' && Number(b.balance) > 0"
+            variant="secondary"
+            @click="openPayment(b)"
+          >
+            Take payment
+          </AppButton>
+          <template v-if="auth.can('booking.cancel') && b.status === 'confirmed'">
+            <AppButton variant="ghost" @click="setStatus(b, 'completed')">Played</AppButton>
+            <AppButton variant="ghost" @click="cancel(b)">Cancel</AppButton>
+          </template>
         </div>
       </li>
     </ul>
+
+    <AppDialog
+      :open="!!paying"
+      title="Record a payment"
+      @update:open="(v) => !v && (paying = null)"
+    >
+      <template v-if="paying">
+        <p class="detail">
+          {{ paying.who }} &middot; {{ paying.court_name }}<br />
+          <span class="muted">
+            {{ money(paying.price) }} total, {{ money(paying.amount_paid) }} paid so far
+          </span>
+        </p>
+
+        <form novalidate @submit.prevent="recordPayment">
+          <AppField
+            v-model="form.amount"
+            label="Amount received"
+            type="number"
+            min="1"
+            step="10"
+            :hint="`${money(paying.balance)} outstanding`"
+            :error="fieldErrors.amount?.[0] || ''"
+            required
+          />
+
+          <label class="select">
+            <span>Method</span>
+            <select v-model="form.method">
+              <option v-for="[value, label] in METHODS" :key="value" :value="value">
+                {{ label }}
+              </option>
+            </select>
+          </label>
+
+          <label class="check">
+            <input v-model="form.is_advance" type="checkbox" />
+            <span>This is an advance to hold the slot</span>
+          </label>
+
+          <AppField v-model="form.note" label="Note" placeholder="Optional" />
+
+          <p v-if="formError" class="alert" role="alert">{{ formError }}</p>
+
+          <AppButton type="submit" :loading="saving">Record payment</AppButton>
+        </form>
+
+        <div v-if="paying.payments.length" class="history">
+          <h3>Already recorded</h3>
+          <ul>
+            <li v-for="p in paying.payments" :key="p.id">
+              <span class="mono">{{ money(p.amount) }}</span>
+              <span class="muted">
+                {{ p.method }}<template v-if="p.is_advance">, advance</template>
+                <template v-if="p.recorded_by_name"> &middot; {{ p.recorded_by_name }}</template>
+              </span>
+            </li>
+          </ul>
+        </div>
+      </template>
+    </AppDialog>
   </section>
 </template>
 
@@ -156,6 +294,7 @@ h1 {
   gap: 16px;
   padding: 12px 14px;
   background: var(--surface);
+  flex-wrap: wrap;
 }
 
 .list li.off {
@@ -171,6 +310,10 @@ h1 {
   padding-top: 1px;
   font-size: 13px;
   font-weight: 500;
+}
+
+.what {
+  min-width: 140px;
 }
 
 .who {
@@ -201,11 +344,99 @@ h1 {
   color: var(--ink-2);
 }
 
-.actions {
+.pay {
+  min-width: 130px;
+  text-align: right;
   margin-left: auto;
+}
+
+.amount {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.state {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.pay.paid .amount {
+  color: var(--brand);
+}
+
+.pay.unpaid .state,
+.pay.partial .state {
+  color: var(--danger);
+}
+
+.actions {
   display: flex;
   gap: 4px;
   flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+form {
+  display: grid;
+  gap: 14px;
+}
+
+form :deep(.btn) {
+  width: 100%;
+}
+
+.select {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.select select {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+}
+
+.detail {
+  margin: 0 0 16px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.muted {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.history {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.history h3 {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.history ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 5px;
+}
+
+.history li {
+  display: flex;
+  gap: 10px;
+  font-size: 13px;
 }
 
 .alert {

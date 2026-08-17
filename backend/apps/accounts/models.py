@@ -17,6 +17,8 @@ class Perm(models.TextChoices):
     STAFF_MANAGE = "staff.manage", "Manage staff and roles"
     ANALYTICS_VIEW = "analytics.view", "View analytics"
     PAYOUT_VIEW = "payout.view", "View payouts and revenue"
+    PAYMENT_RECORD = "payment.record", "Record payments taken"
+    PRICING_MANAGE = "pricing.manage", "Set prices and holidays"
 
 
 class VenueRole(models.TextChoices):
@@ -28,8 +30,15 @@ class VenueRole(models.TextChoices):
 ROLE_PERMS = {
     VenueRole.OWNER: frozenset(Perm.values),
     VenueRole.MANAGER: frozenset(Perm.values) - {Perm.PAYOUT_VIEW},
+    # Staff take money at the counter, but do not set what it costs.
     VenueRole.STAFF: frozenset(
-        {Perm.BOOKING_VIEW, Perm.BOOKING_CREATE, Perm.BOOKING_CANCEL, Perm.SLOT_MANAGE}
+        {
+            Perm.BOOKING_VIEW,
+            Perm.BOOKING_CREATE,
+            Perm.BOOKING_CANCEL,
+            Perm.SLOT_MANAGE,
+            Perm.PAYMENT_RECORD,
+        }
     ),
 }
 

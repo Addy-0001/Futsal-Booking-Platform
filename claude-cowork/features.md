@@ -56,3 +56,29 @@ self-booking. No pricing in F02. Swimming pool listed but `is_bookable = false`.
 **The rule, as implemented:** a court's booking consumes itself, its ancestors, and its
 descendants, but never its siblings. Half A blocks Full Pitch and leaves Half B free;
 Full Pitch blocks both halves. Tests in `apps/bookings/tests.py` state this directly.
+
+## F03 - Pricing and Payment [x] DONE 2026-08-17
+### Pricing
+Each venue has to manage pricing and payments. Each booking should have it's own dynamic price. Pricing is sometimes structured in brackets. For example, the same court can be booked for Nrs. 1200 in the morning, 1000 in the day, 1500 in the evening and that price can be randomly doubled on a public holiday / saturday. So maybe we should setup a json based pricing table that allows for dynamic pricing to be shown in the website frontend. 
+### Payments
+There is no way to manage automated paymenet here as we would have to become the payment aggregator for each futsal which is not possible. And there's a weird dynamic - venue owners would love to receive pre payment because last minute cancellations really affect a futsal's income. But players would love to pay at the end of the game. This is because of the loser pays rules in some games and the shared amount collection that is done at the end of the game. A booking is made, player comes, pays and leaves. This cycle continues. 
+**Decisions:** Relational `PriceRule` rows rather than a JSON blob. Holiday pricing is a
+per-venue section, not a shared national calendar. Payments record amount, method, and who
+took them. Optional per-venue advance.
+
+| Surface | Status | What shipped |
+|---|---|---|
+| backend | `[x]` | `PriceRule` (base brackets + stacking surcharges), per-venue `Holiday`, quote engine, price snapshot on every booking, `Payment` ledger, advance policy, takings and platform revenue endpoints, 51 tests |
+| admin | `[x]` | Pricing editor for rates, surcharges and holidays; take-payment dialog with method and advance flag; takings screen with cash-up by method and who still owes; prices on the schedule grid |
+| superadmin | `[x]` | Revenue table per venue with booked, collected and outstanding; flags venues taking bookings with no rates set |
+| frontend | `[x]` | Price on every slot, holiday-rates badge, total plus advance in the confirm bar, payment status in my bookings |
+
+**How pricing resolves:** a **base** rule sets the hourly rate for a time window; a
+**surcharge** multiplies it. Most specific base wins (court beats venue, holiday beats
+weekday beats everyday, timed beats all-day), ties go to the higher rate so a venue never
+undercharges by accident. Surcharges stack.
+
+**Price is frozen at booking time.** Editing a rate never rewrites what someone was quoted.
+
+**Deferred:** no payment gateway, by design. Nothing here moves money; it records what
+staff say they took, which is what makes cash-up possible without becoming an aggregator.

@@ -1,5 +1,5 @@
 <script setup>
-import { day, range } from '~/utils/format'
+import { day, money, range } from '~/utils/format'
 
 definePageMeta({ middleware: 'auth' })
 useSeoMeta({ title: 'Your bookings | Booksal', robots: 'noindex' })
@@ -78,6 +78,17 @@ async function cancel(booking) {
           </p>
           <p class="meta">{{ b.court_name }} &middot; {{ b.sport_name }}</p>
           <p class="meta mono">{{ day(b.start_at) }}, {{ range(b.start_at, b.end_at) }}</p>
+          <p v-if="b.price" class="pay mono" :class="b.payment_status">
+            {{ money(b.price) }}
+            <template v-if="b.payment_status === 'paid'"> &middot; paid</template>
+            <template v-else-if="b.payment_status === 'partial'">
+              &middot; {{ money(b.balance) }} to pay at the venue
+            </template>
+            <template v-else-if="Number(b.advance_due) > 0">
+              &middot; {{ money(b.advance_due) }} advance requested
+            </template>
+            <template v-else> &middot; pay at the venue</template>
+          </p>
         </div>
 
         <AppButton
@@ -182,6 +193,21 @@ li.off .venue {
 .meta {
   margin: 3px 0 0;
   font-size: 13px;
+  color: var(--ink-2);
+}
+
+.pay {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.pay.paid {
+  color: var(--brand);
+}
+
+.pay.partial,
+.pay.unpaid {
   color: var(--ink-2);
 }
 

@@ -27,7 +27,7 @@ Design system: `claude-cowork/design-system.md`, tokens in `claude-cowork/design
 
 ## Status
 
-**Phase:** F02 complete across all four surfaces. Awaiting F03.
+**Phase:** F03 complete across all four surfaces. Awaiting F04.
 
 ### Done
 
@@ -35,23 +35,26 @@ Design system: `claude-cowork/design-system.md`, tokens in `claude-cowork/design
 - [x] Design system locked (Emil craft rules + taste pass); tokens shared across all three UIs
 - [x] **F01 Authentication and Authorization** — all four surfaces
 - [x] **F02 Venue and court system** — all four surfaces
+- [x] **F03 Pricing and payments** — all four surfaces
 - [x] Seed data per feature: `manage.py seed`, documented in `claude-cowork/data/`
 
 ### Not done
 
 - [ ] OTP over SMS. `User.phone_verified` exists; no provider wired, nothing sets it
-- [ ] Pricing and payments. Deliberately out of F02
 - [ ] Password reset, staff invite flow, RBAC management UI
 - [ ] Postgres. Still on sqlite; `DATABASE_URL` is in `.env.example` but unused
 - [ ] CI, deployment, `Dockerfile`
 
 ### Next step
 
-Waiting on F03 in `features.md`. Pricing and payments are the obvious next thing, since
-F02 deliberately left money out and `Booking` has no amount on it yet.
+Waiting on F04 in `features.md`.
 
-Two known gaps worth closing early:
+Known gaps worth closing early:
 
+- No payment gateway, by design. If advances are ever to be collected online rather than
+  recorded by staff, that is a real integration (eSewa or Khalti) and its own feature.
+- Refunds have no representation. A cancelled booking that was paid leaves the payment
+  rows in place; there is no negative entry or refund state.
 - Venues have an `image` field driving the OG tag, but nothing uploads one. The venue
   cards fall back to a monogram tile.
 - Opening hours can only be edited in the Django admin. There is no UI for them yet,
@@ -62,8 +65,8 @@ Two known gaps worth closing early:
 `python manage.py seed` loads everything; `--only f01` / `--fresh` also work. Idempotent
 and refuses to run with `DEBUG=False`. Every seeded account uses `booksal-dev-2026`.
 
-Per-feature data is documented in `claude-cowork/data/F01-seed-data.md` and
-`F02-seed-data.md`. Add a new one for each feature.
+Per-feature data is documented in `claude-cowork/data/`, one file per feature
+(`F01-seed-data.md`, `F02-seed-data.md`, `F03-seed-data.md`). Add a new one each time.
 
 ## Venue and booking reference
 
@@ -85,6 +88,24 @@ GET  /api/admin/venues/{id}/courts/        court.manage
 GET  /api/admin/venues/{id}/blocks/        slot.manage
 ```
 
+## Pricing and payments
+
+```
+POST /api/quote/                          court, start_at, end_at -> amount + advance
+GET  /api/admin/venues/{id}/price-rules/  pricing.manage
+GET  /api/admin/venues/{id}/holidays/     pricing.manage
+GET  /api/admin/venues/{id}/payments/     payment.record, ?date= &booking=
+GET  /api/admin/venues/{id}/takings/      payment.record, ?date=
+GET  /api/platform/revenue/               platform admin
+```
+
+Base rules set an hourly rate for a window; surcharges multiply it and stack. Most
+specific base wins, ties go to the higher rate. Availability carries a `price` per slot.
+Booking price is snapshotted at creation and never recomputed.
+
+New permission codes: `payment.record` (owner, manager, staff), `pricing.manage`
+(owner, manager).
+
 Court trees: a booking consumes its court, that court's ancestors, and its descendants.
 Never its siblings. All conflict decisions route through `apps/bookings/services.py`, so
 the admin grid, the public picker, and the seed all agree.
@@ -101,8 +122,9 @@ POST /api/auth/password/change/  current_password, new_password       -> fresh t
 ```
 
 Per-venue permission codes: `booking.view` `booking.create` `booking.cancel` `slot.manage`
-`court.manage` `venue.manage` `staff.manage` `analytics.view` `payout.view`.
-Roles: owner (all), manager (all except `payout.view`), staff (bookings + slots).
+`court.manage` `venue.manage` `staff.manage` `analytics.view` `payout.view`
+`payment.record` `pricing.manage`.
+Roles: owner (all), manager (all except `payout.view`), staff (bookings, slots, payments).
 Platform roles: `player`, `support`, `admin`.
 
 Access token 30 min, refresh 30 days, rotated on every use with the old one blacklisted.
@@ -125,13 +147,14 @@ cd frontend && npm install && npm run dev     # :3000
 Then load the seed:
 
 ```bash
-python manage.py seed          # 11 users, 3 venues, 8 courts, 10 bookings
+python manage.py seed          # 11 users, 3 venues, 8 courts, 10 priced bookings
 ```
 
-Tests: `cd backend && python manage.py test` (71 passing).
+Tests: `cd backend && python manage.py test` (122 passing).
 
 ## Changelog
 
+- **2026-08-17** — F03: pricing brackets with stacking surcharges, payment ledger, cash-up.
 - **2026-08-17** — F02 UIs: admin schedule grid, public booking flow, platform oversight.
 - **2026-08-17** — F02 backend: court tree, conflict engine, booking APIs. Per-feature seeds.
 - **2026-08-17** — F01 shipped across all four surfaces. Design system locked.

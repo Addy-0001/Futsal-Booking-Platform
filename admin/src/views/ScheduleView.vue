@@ -4,7 +4,7 @@ import { computed, ref, watch } from 'vue'
 import AppButton from '@/components/AppButton.vue'
 import AppDialog from '@/components/AppDialog.vue'
 import AppField from '@/components/AppField.vue'
-import { addDays, isoDate, relativeDay, time } from '@/lib/format'
+import { addDays, isoDate, money, relativeDay, time } from '@/lib/format'
 import { api } from '@/lib/api'
 import { useAuth } from '@/stores/auth'
 
@@ -183,6 +183,9 @@ const activeBooking = computed(() =>
             >
               <span class="mono t">{{ time(slot.start_at) }}</span>
               <span class="why">{{ explain(slot, entry.court) }}</span>
+              <span v-if="slot.is_available && slot.price" class="mono cost">
+                {{ money(slot.price) }}
+              </span>
             </button>
           </li>
         </ul>
@@ -398,6 +401,14 @@ li button:disabled {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.cost {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--brand);
 }
 
 .free {

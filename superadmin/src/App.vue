@@ -14,7 +14,7 @@ const chrome = computed(() => auth.isPlatformAdmin && !route.meta.public)
 const links = computed(() =>
   router
     .getRoutes()
-    .filter((r) => r.meta?.nav)
+    .filter((r) => r.meta?.nav && (!r.meta.adminOnly || auth.canSeeRevenue))
     .map((r) => ({ to: r.path, label: r.meta.nav })),
 )
 

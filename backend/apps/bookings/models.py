@@ -1,6 +1,9 @@
+from decimal import Decimal
+
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models import Sum
 from django.utils import timezone
 
 
@@ -49,6 +52,15 @@ class Booking(TimeRange):
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.CONFIRMED)
     source = models.CharField(max_length=10, choices=Source.choices, default=Source.ONLINE)
     notes = models.TextField(blank=True)
+
+    # Price is snapshotted at booking time. Recomputing later would silently
+    # rewrite what a player was quoted whenever a venue edits its rates.
+    price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    price_breakdown = models.JSONField(default=dict, blank=True)
+    advance_due = models.DecimalField(
+        max_digits=10, decimal_places=2, default=Decimal("0.00")
+    )
+
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -80,6 +92,27 @@ class Booking(TimeRange):
         self.status = Status.CANCELLED
         self.cancelled_at = timezone.now()
         self.save(update_fields=["status", "cancelled_at"])
+
+    @property
+    def amount_paid(self):
+        return self.payments.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
+
+    @property
+    def balance(self):
+        """What is still owed. Zero when the booking has no price set."""
+        if self.price is None:
+            return Decimal("0.00")
+        return max(self.price - self.amount_paid, Decimal("0.00"))
+
+    @property
+    def payment_status(self):
+        """unpaid, partial, or paid. Overpayment still reads as paid."""
+        if self.price is None:
+            return "unpriced"
+        paid = self.amount_paid
+        if paid <= 0:
+            return "unpaid"
+        return "paid" if paid >= self.price else "partial"
 
 
 class BlockedSlot(TimeRange):

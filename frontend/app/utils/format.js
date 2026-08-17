@@ -44,3 +44,9 @@ export function upcomingDays(count = 7) {
   }
   return out
 }
+
+/** Nepali rupees. Bare "Rs." because NPR renders as "NPR" in most locales. */
+export function money(value) {
+  if (value === null || value === undefined || value === '') return null
+  return `Rs. ${Number(value).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
+}
