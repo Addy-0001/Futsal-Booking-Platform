@@ -18,6 +18,8 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts.models import Membership, PlatformRole, User, VenueRole
+from apps.addons.models import AddOn
+from apps.addons.services import set_order
 from apps.billing.models import CommissionEntry, Settlement
 from apps.billing.services import record_booking_commission
 from apps.bookings.models import BlockedSlot, Booking, Source
@@ -782,6 +784,80 @@ def seed_f06(out):
     )
 
 
+def seed_f10(out):
+    """A catalogue per venue, and extras on a few existing bookings."""
+    if AddOn.objects.exists():
+        out(f"F10: {AddOn.objects.count()} add-ons (existing, left alone)")
+        return
+
+    venues = {v.slug: v for v in Venue.objects.all()}
+    futsal = Sport.objects.get(name="Futsal")
+    badminton = Sport.objects.get(name="Badminton")
+
+    # (venue slug, sport or None, name, price, unit, cap)
+    catalogue = [
+        # Dhanyentari runs several sports, so it has both shared and sport-only kit.
+        ("dhanyentari-futsal", None, "Water", "60", "1L bottle", 30),
+        ("dhanyentari-futsal", None, "Cola", "80", "can", 30),
+        ("dhanyentari-futsal", futsal, "Bibs", "200", "set of 6", 4),
+        ("dhanyentari-futsal", futsal, "Futsal boots", "300", "pair", 12),
+        ("dhanyentari-futsal", badminton, "Racket hire", "150", "racket", 8),
+        ("dhanyentari-futsal", badminton, "Shuttles", "450", "tube", 6),
+        # Bhaktapur keeps it simple.
+        ("bhaktapur-futsal", None, "Water", "50", "1L bottle", 24),
+        ("bhaktapur-futsal", futsal, "Bibs", "150", "set of 6", 4),
+        ("bhaktapur-futsal", futsal, "Match ball", "100", "", 2),
+        # Prime charges more, and lends out a keeper kit nobody else does.
+        ("prime-futsal", None, "Water", "70", "1L bottle", 20),
+        ("prime-futsal", futsal, "Bibs", "250", "set of 6", 4),
+        ("prime-futsal", futsal, "Goalkeeper gloves", "200", "pair", 4),
+    ]
+    for order, (slug, sport, name, price, unit, cap) in enumerate(catalogue):
+        AddOn.objects.create(
+            venue=venues[slug],
+            sport=sport,
+            name=name,
+            price=Decimal(price),
+            unit=unit,
+            max_per_booking=cap,
+            sort_order=order,
+        )
+
+    # Put extras on some of F02's bookings, so totals and cash-up have something
+    # to show. Only upcoming futsal bookings, and only some of them: a venue
+    # where every booking has an order would not look real.
+    upcoming = list(
+        Booking.objects.filter(
+            status=BookingStatus.CONFIRMED,
+            start_at__gte=timezone.now(),
+            court__sport=futsal,
+        ).select_related("court__venue")[:6]
+    )
+    baskets = [
+        {"Bibs": 1},
+        {"Water": 4},
+        {"Bibs": 2, "Water": 6},
+        {"Match ball": 1, "Water": 2},
+    ]
+    ordered = 0
+    for booking, basket in zip(upcoming, baskets):
+        items = []
+        for name, quantity in basket.items():
+            addon = AddOn.objects.filter(
+                venue=booking.court.venue, name=name, is_active=True
+            ).first()
+            if addon:
+                items.append({"addon": addon.id, "quantity": quantity})
+        if items:
+            set_order(booking, items, allow_past=True)
+            ordered += 1
+
+    out(
+        f"F10: {AddOn.objects.count()} add-ons across {len(venues)} venues, "
+        f"{ordered} bookings with extras"
+    )
+
+
 FEATURES = {
     "f01": seed_f01,
     "f02": seed_f02,
@@ -791,6 +867,7 @@ FEATURES = {
     "f07": seed_f07,
     "f08": seed_f08,
     "f09": seed_f09,
+    "f10": seed_f10,
 }
 
 

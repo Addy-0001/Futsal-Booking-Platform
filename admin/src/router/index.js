@@ -43,6 +43,12 @@ const router = createRouter({
       meta: { nav: 'Platform fees', permission: 'payout.view' },
     },
     {
+      path: '/extras',
+      name: 'extras',
+      component: () => import('@/views/ExtrasView.vue'),
+      meta: { nav: 'Extras', permission: 'pricing.manage' },
+    },
+    {
       path: '/pricing',
       name: 'pricing',
       component: () => import('@/views/PricingView.vue'),

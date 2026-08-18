@@ -66,7 +66,10 @@ const methodRows = computed(() =>
         <div>
           <dt>Booked</dt>
           <dd class="mono">{{ money(data.expected) }}</dd>
-          <p>Value of the games played today</p>
+          <p v-if="Number(data.addons_value) > 0">
+            {{ money(data.court_value) }} court, {{ money(data.addons_value) }} extras
+          </p>
+          <p v-else>Value of the games played today</p>
         </div>
         <div>
           <dt>Collected</dt>
@@ -104,7 +107,12 @@ const methodRows = computed(() =>
             <li v-for="o in data.outstanding" :key="o.id">
               <div>
                 <p class="who">{{ o.who }}</p>
-                <p class="meta mono">{{ time(o.start_at) }} &middot; {{ o.court }}</p>
+                <p class="meta mono">
+                  {{ time(o.start_at) }} &middot; {{ o.court }}
+                  <template v-if="Number(o.addons_total) > 0">
+                    &middot; incl. {{ money(o.addons_total) }} extras
+                  </template>
+                </p>
               </div>
               <span class="mono owed">{{ money(o.balance) }}</span>
             </li>

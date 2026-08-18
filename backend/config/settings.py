@@ -57,6 +57,7 @@ INSTALLED_APPS = [
     'apps.tournaments',
     'apps.matchmaking',
     'apps.regulars',
+    'apps.addons',
 ]
 
 AUTH_USER_MODEL = 'accounts.User'

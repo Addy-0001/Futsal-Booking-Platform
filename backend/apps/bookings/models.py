@@ -114,21 +114,36 @@ class Booking(TimeRange):
         return self.payments.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
 
     @property
+    def addons_total(self):
+        """Bibs, boots, water. Outside the commission base on purpose: the
+        platform sent the booking, but the kit is the venue's own trade."""
+        return sum((line.line_total for line in self.addon_lines.all()), Decimal("0.00"))
+
+    @property
+    def total_due(self):
+        """Court time plus anything ordered with it. What the counter collects."""
+        return (self.price or Decimal("0.00")) + self.addons_total
+
+    @property
+    def is_priced(self):
+        return self.price is not None or self.addon_lines.exists()
+
+    @property
     def balance(self):
-        """What is still owed. Zero when the booking has no price set."""
-        if self.price is None:
+        """What is still owed. Zero when nothing has been priced."""
+        if not self.is_priced:
             return Decimal("0.00")
-        return max(self.price - self.amount_paid, Decimal("0.00"))
+        return max(self.total_due - self.amount_paid, Decimal("0.00"))
 
     @property
     def payment_status(self):
         """unpaid, partial, or paid. Overpayment still reads as paid."""
-        if self.price is None:
+        if not self.is_priced:
             return "unpriced"
         paid = self.amount_paid
         if paid <= 0:
             return "unpaid"
-        return "paid" if paid >= self.price else "partial"
+        return "paid" if paid >= self.total_due else "partial"
 
 
 class BlockedSlot(TimeRange):

@@ -1,12 +1,13 @@
 from decimal import Decimal
 
-from django.db.models import Sum
+from django.db.models import F, Sum
 from django.shortcuts import get_object_or_404
 from rest_framework import status, viewsets
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.addons.models import BookingAddOn
 from apps.accounts.models import Perm
 from apps.accounts.permissions import HasVenuePermission, IsPlatformAdmin
 from apps.bookings.models import BLOCKING_STATUSES, Booking
@@ -147,7 +148,13 @@ class TakingsView(APIView):
             for row in payments.values("method").annotate(total=Sum("amount"))
         }
 
-        expected = bookings.aggregate(total=Sum("price"))["total"] or Decimal("0.00")
+        court_value = bookings.aggregate(total=Sum("price"))["total"] or Decimal("0.00")
+        # Extras sold with the day's games. Counted here because the counter has
+        # to collect them, but never part of the commission base.
+        addons_value = BookingAddOn.objects.filter(booking__in=bookings).aggregate(
+            total=Sum(F("quantity") * F("unit_price"))
+        )["total"] or Decimal("0.00")
+        expected = court_value + addons_value
         collected = payments.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
 
         # Money that physically crossed the counter today, whatever it was for.
@@ -165,10 +172,14 @@ class TakingsView(APIView):
                 "court": b.court.name,
                 "start_at": b.start_at,
                 "price": b.price,
+                "addons_total": b.addons_total,
+                "total_due": b.total_due,
                 "paid": b.amount_paid,
                 "balance": b.balance,
             }
-            for b in bookings.select_related("court", "user").prefetch_related("payments")
+            for b in bookings.select_related("court", "user").prefetch_related(
+                "payments", "addon_lines"
+            )
             if b.balance > 0
         ]
 
@@ -176,6 +187,8 @@ class TakingsView(APIView):
             {
                 "date": day.isoformat(),
                 "expected": expected,
+                "court_value": court_value,
+                "addons_value": addons_value,
                 "collected": collected,
                 "taken_today": drawer,
                 "by_method": by_method,

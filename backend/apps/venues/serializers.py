@@ -61,6 +61,7 @@ class VenueListSerializer(serializers.ModelSerializer):
 class VenueDetailSerializer(VenueListSerializer):
     courts = serializers.SerializerMethodField()
     hours = OpeningHoursSerializer(many=True, read_only=True)
+    addons = serializers.SerializerMethodField()
 
     class Meta(VenueListSerializer.Meta):
         fields = VenueListSerializer.Meta.fields + (
@@ -68,11 +69,20 @@ class VenueDetailSerializer(VenueListSerializer):
             "phone",
             "courts",
             "hours",
+            "addons",
         )
 
     def get_courts(self, obj):
         courts = [c for c in obj.courts.all() if c.is_active]
         return CourtSerializer(courts, many=True).data
+
+    def get_addons(self, obj):
+        """Bibs, boots, water. Sent with the venue so the picker can offer them
+        without a second round trip; `sport` says which bookings each applies to."""
+        from apps.addons.serializers import AddOnSerializer
+
+        active = [a for a in obj.addons.all() if a.is_active]
+        return AddOnSerializer(active, many=True).data
 
 
 class CourtWriteSerializer(serializers.ModelSerializer):

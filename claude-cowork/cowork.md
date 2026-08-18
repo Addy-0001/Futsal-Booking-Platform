@@ -42,8 +42,7 @@ Practically, for every feature from here on:
 
 ## Status
 
-**Phase:** F06 complete. Every numbered feature through F09 is built; F10-F15 are still
-unwritten.
+**Phase:** F10 complete. F11-F15 are named but not specified.
 
 ### Done
 
@@ -65,6 +64,8 @@ unwritten.
       then knockout, fixtures that hold real court time, entry fees
 - [x] **F09 Player board** — open-game listings, instant or approval joining, free agent
       profiles, contact numbers behind sign-in
+- [x] **F10 Equipment and add-ons** — per-venue catalogue, ordered with a booking or at
+      the counter, outside the commission base
 - [x] Seed data per feature: `manage.py seed`, documented in `claude-cowork/data/`
 
 ### Not done
@@ -75,9 +76,9 @@ unwritten.
 
 ### Next step
 
-Every numbered feature through F09 is built. **F10-F15 are named in `features.md` but not
-specified**: Equipment Rental, Waitlist, Reviews, Analytics, Split Payment Calculator, and
-Blacklisting. Write one up and it gets built next.
+Everything through F10 is built. **F11-F15 are named in `features.md` but not specified**:
+Waitlist, Reviews, Analytics, Split Payment Calculator, and Blacklisting. Write one up and
+it gets built next.
 
 Known gaps worth closing early:
 
@@ -96,7 +97,7 @@ Known gaps worth closing early:
 and refuses to run with `DEBUG=False`. Every seeded account uses `booksal-dev-2026`.
 
 Per-feature data is documented in `claude-cowork/data/`, one file per feature
-(`F01`, `F02`, `F03`, `F05`, `F06`, `F07`, `F08`, `F09`). Add a new one each time.
+(`F01`, `F02`, `F03`, `F05`, `F06`, `F07`, `F08`, `F09`, `F10`). Add a new one each time.
 
 ## Venue and booking reference
 
@@ -248,6 +249,38 @@ offer it.
 Whether a match may be drawn is decided per match by `Match.is_knockout`: a group match
 may, a bracket tie may not.
 
+## Extras and add-ons
+
+```
+GET  /api/venues/{slug}/                  now carries `addons`
+GET  /api/courts/{id}/addons/             what this court may be offered
+POST /api/addon-quote/                    court, addons -> lines + total, public
+POST /api/bookings/                       optional `addons: [{addon, quantity}]`
+POST /api/bookings/{id}/addons/           a player changing their own order
+
+GET  /api/admin/venues/{id}/addons/                   pricing.manage, full CRUD
+POST /api/admin/venues/{id}/bookings/{id}/addons/     booking.create, counter sales
+
+GET  /api/platform/addons/                every venue, ?venue= &active=
+GET  /api/platform/addons/sales/          units and value per venue
+```
+
+A catalogue, not an inventory: ordering checks no stock. `max_per_booking` is a per-order
+typo guard, nothing more. The `ponytail:` comment on `AddOn` names the upgrade path.
+
+`booking.price` remains court time only, so `apps/billing` needed no change to keep extras
+out of the commission base. `addons_total` and `total_due` sit alongside it, and `balance`
+and `payment_status` follow `total_due`.
+
+Lines snapshot `name_at_time` and `unit_price`, so repricing never rewrites an old bill.
+A sold item is retired rather than deleted, because order lines PROTECT the catalogue row.
+
+`set_order` is the single entry point and **replaces** the order rather than appending, so
+a retried request cannot double a basket. Staff may order on a finished game
+(`allow_past=True`); a player may not.
+
+Sport-specific items only appear on their own sport. `sport=null` means every sport.
+
 ## Regular bookings
 
 ```
@@ -375,11 +408,13 @@ cd frontend && npm install && npm run dev     # :3000
 
 Sign in at :5174 as `9801000001` / `booksal-dev-2026`. There is no `/admin/`.
 
-Tests: `cd backend && python manage.py test --parallel 4` (470 passing; use `--parallel`,
+Tests: `cd backend && python manage.py test --parallel 4` (529 passing; use `--parallel`,
 the serial run is slow now).
 
 ## Changelog
 
+- **2026-08-18** — F10: equipment and add-ons. Per-venue catalogue, ordered with a
+  booking or at the counter, snapshotted prices, never commissioned.
 - **2026-08-18** — F06: regular bookings. Standing weekly slots, venue
   approval, a rolling eight-week horizon topped up nightly, negotiated rates.
 - **2026-08-18** — F08b: groups then knockout. Random draw, per-group tables, staff-drawn

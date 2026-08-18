@@ -1,4 +1,5 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from rest_framework import serializers
 
 from apps.accounts.validators import normalize_phone
@@ -28,6 +29,9 @@ class BookingSerializer(serializers.ModelSerializer):
     balance = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
     payment_status = serializers.CharField(read_only=True)
     payments = serializers.SerializerMethodField()
+    addons = serializers.SerializerMethodField()
+    addons_total = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    total_due = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
 
     class Meta:
         model = Booking
@@ -53,6 +57,9 @@ class BookingSerializer(serializers.ModelSerializer):
             "balance",
             "payment_status",
             "payments",
+            "addons",
+            "addons_total",
+            "total_due",
             "created_at",
         )
         read_only_fields = fields
@@ -61,6 +68,11 @@ class BookingSerializer(serializers.ModelSerializer):
         from apps.pricing.serializers import PaymentSerializer
 
         return PaymentSerializer(obj.payments.all(), many=True).data
+
+    def get_addons(self, obj):
+        from apps.addons.serializers import LineSerializer
+
+        return LineSerializer(obj.addon_lines.all(), many=True).data
 
 
 class BookingCreateSerializer(serializers.Serializer):
@@ -76,6 +88,8 @@ class BookingCreateSerializer(serializers.Serializer):
     notes = serializers.CharField(required=False, allow_blank=True)
     guest_name = serializers.CharField(required=False, allow_blank=True, max_length=120)
     guest_phone = serializers.CharField(required=False, allow_blank=True, max_length=20)
+    # Bibs, boots, water. Ordered with the booking so the player sees one total.
+    addons = serializers.ListField(child=serializers.DictField(), required=False)
 
     def __init__(self, *args, as_staff=False, **kwargs):
         super().__init__(*args, **kwargs)
@@ -96,25 +110,34 @@ class BookingCreateSerializer(serializers.Serializer):
         request = self.context["request"]
         court = validated.pop("court")
         start, end = validated.pop("start_at"), validated.pop("end_at")
+        addons = validated.pop("addons", None)
 
         # A staff-made booking with a guest name belongs to the venue, not to
         # the staff member who typed it in.
         owner = None if (self.as_staff and validated.get("guest_name")) else request.user
 
         try:
-            return create_booking(
-                court,
-                start,
-                end,
-                user=owner,
-                created_by=request.user,
-                source=Source.COUNTER if self.as_staff else Source.ONLINE,
-                **validated,
-            )
+            # One transaction: a basket the catalogue rejects must not leave a
+            # booking behind with half an order on it.
+            with transaction.atomic():
+                booking = create_booking(
+                    court,
+                    start,
+                    end,
+                    user=owner,
+                    created_by=request.user,
+                    source=Source.COUNTER if self.as_staff else Source.ONLINE,
+                    **validated,
+                )
+                if addons:
+                    from apps.addons.services import set_order
+
+                    set_order(booking, addons, allow_past=self.as_staff)
         except DjangoValidationError as e:
             raise serializers.ValidationError(
                 e.message_dict if hasattr(e, "message_dict") else e.messages
             )
+        return booking
 
 
 class BlockedSlotSerializer(serializers.ModelSerializer):

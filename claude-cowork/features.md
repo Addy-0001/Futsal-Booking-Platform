@@ -333,8 +333,46 @@ cannot join a stale row.
 **Deferred:** in-app chat (numbers are the point here), skill ratings, and recurring
 "same crowd every Friday" groups.
 
-## F10 — Equipment Rental and Add-ons
+## F10 — Equipment Rental and Add-ons [x] DONE 2026-08-18
 An extension of the booking/pricing flow that lets players reserve bibs, futsal boots, or pre-order water and beverages.
+
+**Decisions:**
+- **Catalogue, not inventory.** Ordering checks no stock. *Consequence to watch:* a venue
+  can promise twelve bibs to two games at seven o'clock and only find out at the counter.
+  Marked with a `ponytail:` comment naming the upgrade path.
+- **One item kind.** No rental/consumable split, since without stock tracking there would
+  be no behavioural difference between them.
+- **Per unit, charged once per booking.** A set of bibs costs the same for a one-hour game
+  as a two-hour one.
+- **No commission on extras.** Booksal sent the booking; the kit and drinks are the venue's
+  own trade. Nothing in billing changed — it reads `booking.price`, and add-ons were kept
+  out of it.
+- **The catalogue sits behind `pricing.manage`**, because an add-on price is a price. Staff
+  cannot set them, but can add extras to a booking with `booking.create`.
+
+| Surface | Status | What shipped |
+|---|---|---|
+| backend | `[x]` | AddOn catalogue per venue with optional sport filter, BookingAddOn lines with snapshotted name and price, one `set_order` used by every caller, order at booking time or after, cash-up split, platform sales report, 59 tests |
+| admin | `[x]` | Extras screen to manage the catalogue with retire-not-delete, an Extras stepper on any booking at the counter, add-ons broken out in Bookings and Takings |
+| frontend | `[x]` | "Add bibs, water or kit" in the confirm bar with a live total, sport-filtered, order shown on `/account/bookings` |
+| superadmin | `[x]` | Every venue's catalogue with full CRUD, a Sales tab per venue, edits audited |
+
+**`booking.price` stays court time only.** `addons_total` and `total_due` sit beside it;
+`balance` and `payment_status` follow `total_due` so the counter collects the whole bill,
+while commission keeps reading `price`.
+
+**Prices and names are frozen on the line**, like the booking's own price. Repricing an
+item never rewrites an old bill, which is also why a sold item is retired rather than
+deleted.
+
+**Sport-specific items only appear on their own sport**, so a badminton booking is never
+offered futsal bibs.
+
+**Ordering replaces, never appends.** The picker and the counter both send the basket they
+believe is current, so a retry cannot double an order.
+
+**Deferred:** stock tracking, hourly-charged items, and consumables that decrement a
+running total.
 
 ## F11 — Waitlist System
 A queue for popular time slots that automatically notifies interested players if an existing booking is canceled.

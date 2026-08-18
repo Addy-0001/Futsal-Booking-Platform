@@ -78,8 +78,13 @@ async function cancel(booking) {
           </p>
           <p class="meta">{{ b.court_name }} &middot; {{ b.sport_name }}</p>
           <p class="meta mono">{{ day(b.start_at) }}, {{ range(b.start_at, b.end_at) }}</p>
+          <p v-if="b.addons.length" class="meta extras">
+            <span v-for="a in b.addons" :key="a.id">
+              {{ a.quantity }} &times; {{ a.name_at_time }}
+            </span>
+          </p>
           <p v-if="b.price" class="pay mono" :class="b.payment_status">
-            {{ money(b.price) }}
+            {{ money(b.total_due) }}
             <template v-if="b.payment_status === 'paid'"> &middot; paid</template>
             <template v-else-if="b.payment_status === 'partial'">
               &middot; {{ money(b.balance) }} to pay at the venue
@@ -194,6 +199,12 @@ li.off .venue {
   margin: 3px 0 0;
   font-size: 13px;
   color: var(--ink-2);
+}
+
+.extras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
 }
 
 .pay {

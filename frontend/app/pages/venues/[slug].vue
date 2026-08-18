@@ -75,11 +75,45 @@ const openToday = computed(() => {
   return venue.value.hours.find((h) => h.weekday === weekday)
 })
 
+// Extras ------------------------------------------------------------------
+
+const basket = ref({})
+
+/** What this court can be offered. Sport-specific kit only shows on its own sport. */
+const extras = computed(() => {
+  const court = selected.value?.court
+  if (!court) return []
+  return (venue.value.addons || []).filter((a) => !a.sport || a.sport === court.sport)
+})
+
+const extrasTotal = computed(() =>
+  extras.value.reduce((sum, a) => sum + Number(a.price) * (basket.value[a.id] || 0), 0),
+)
+
+const grandTotal = computed(
+  () => Number(selected.value?.price || 0) + extrasTotal.value,
+)
+
+function bump(item, by) {
+  const next = (basket.value[item.id] || 0) + by
+  basket.value = {
+    ...basket.value,
+    [item.id]: Math.max(0, Math.min(next, item.max_per_booking)),
+  }
+}
+
+const basketLines = () =>
+  Object.entries(basket.value)
+    .filter(([, q]) => q > 0)
+    .map(([addon, quantity]) => ({ addon: Number(addon), quantity }))
+
 async function pick(slot, court) {
   if (!slot.is_available) return
   error.value = ''
   selected.value = { ...slot, court }
   advanceDue.value = null
+  // A basket belongs to the slot it was filled for, not to the page.
+  basket.value = {}
 
   // Ask what the venue wants up front. Public endpoint, so this works before
   // sign-in and the player is never surprised at the counter.
@@ -114,10 +148,12 @@ async function confirm() {
         court: selected.value.court.id,
         start_at: selected.value.start_at,
         end_at: selected.value.end_at,
+        addons: basketLines(),
       },
     })
     justBooked.value = made
     selected.value = null
+    basket.value = {}
     await refresh()
   } catch (e) {
     error.value = e.message
@@ -279,15 +315,54 @@ useHead({
 
     <!-- Sticky confirm bar: on a phone the chosen slot scrolls out of view otherwise. -->
     <div v-if="selected" class="confirm">
-      <div>
+      <div class="chosen">
         <p class="pick">{{ selected.court.name }}</p>
         <p class="picktime mono">
           {{ labelForDate(date) }}, {{ time(selected.start_at) }} to {{ time(selected.end_at) }}
         </p>
         <p v-if="selected.price" class="pickprice mono">
-          {{ money(selected.price) }}
-          <span v-if="advanceDue" class="muted"> &middot; {{ money(advanceDue) }} up front</span>
+          {{ money(grandTotal) }}
+          <span v-if="extrasTotal" class="muted">
+            &middot; {{ money(selected.price) }} court + {{ money(extrasTotal) }} extras
+          </span>
+          <span v-else-if="advanceDue" class="muted">
+            &middot; {{ money(advanceDue) }} up front
+          </span>
         </p>
+
+        <details v-if="extras.length" class="extras">
+          <summary>
+            Add bibs, water or kit<span v-if="extrasTotal"> &middot; {{ money(extrasTotal) }}</span>
+          </summary>
+          <ul>
+            <li v-for="item in extras" :key="item.id">
+              <div>
+                <p class="ename">{{ item.label }}</p>
+                <p class="eprice mono">{{ money(item.price) }}</p>
+              </div>
+              <div class="stepper">
+                <button
+                  type="button"
+                  :disabled="!basket[item.id]"
+                  :aria-label="`One fewer ${item.name}`"
+                  @click="bump(item, -1)"
+                >
+                  &minus;
+                </button>
+                <span class="mono qty">{{ basket[item.id] || 0 }}</span>
+                <button
+                  type="button"
+                  :disabled="(basket[item.id] || 0) >= item.max_per_booking"
+                  :aria-label="`One more ${item.name}`"
+                  @click="bump(item, 1)"
+                >
+                  +
+                </button>
+              </div>
+            </li>
+          </ul>
+          <p class="enote">Paid at the venue with the court.</p>
+        </details>
       </div>
       <div class="choices">
         <button type="button" class="everyweek" :disabled="booking" @click="askRegular">
@@ -536,7 +611,8 @@ h3 {
   z-index: 10;
   width: min(560px, calc(100vw - 32px));
   display: flex;
-  align-items: center;
+  /* Bottom-aligned so the confirm button stays put as the extras panel grows. */
+  align-items: flex-end;
   gap: 16px;
   padding: 12px 14px;
   background: var(--surface);
@@ -590,6 +666,91 @@ h3 {
 .price {
   color: var(--brand);
   font-weight: 500;
+}
+
+.chosen {
+  min-width: 0;
+}
+
+.extras {
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+.extras summary {
+  color: var(--brand);
+  cursor: pointer;
+}
+
+.extras ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  /* The bar is fixed to the viewport, so a long catalogue has to scroll. */
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.extras li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  background: var(--surface);
+}
+
+.ename {
+  margin: 0;
+  font-weight: 500;
+}
+
+.eprice {
+  margin: 1px 0 0;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.enote {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.stepper button {
+  width: 30px;
+  height: 30px;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+
+.stepper button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.qty {
+  min-width: 22px;
+  text-align: center;
 }
 
 .choices {

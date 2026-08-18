@@ -83,6 +83,62 @@ function openPayment(booking) {
   }
 }
 
+// Extras at the counter -----------------------------------------------------
+
+const ordering = ref(null)
+const catalogue = ref([])
+const basket = ref({})
+
+async function openExtras(booking) {
+  formError.value = ''
+  ordering.value = booking
+  basket.value = Object.fromEntries(booking.addons.map((a) => [a.addon, a.quantity]))
+  try {
+    catalogue.value = await api(`/courts/${booking.court}/addons/`, { auth: false })
+  } catch (e) {
+    formError.value = e.message
+  }
+}
+
+const basketTotal = computed(() =>
+  catalogue.value.reduce(
+    (sum, item) => sum + Number(item.price) * (basket.value[item.id] || 0),
+    0,
+  ),
+)
+
+function bump(item, by) {
+  const next = (basket.value[item.id] || 0) + by
+  basket.value = {
+    ...basket.value,
+    [item.id]: Math.max(0, Math.min(next, item.max_per_booking)),
+  }
+}
+
+async function saveExtras() {
+  saving.value = true
+  formError.value = ''
+  try {
+    await api(
+      `/admin/venues/${venueId.value}/bookings/${ordering.value.id}/addons/`,
+      {
+        method: 'POST',
+        body: {
+          addons: Object.entries(basket.value)
+            .filter(([, q]) => q > 0)
+            .map(([addon, quantity]) => ({ addon: Number(addon), quantity })),
+        },
+      },
+    )
+    ordering.value = null
+    await load()
+  } catch (e) {
+    formError.value = e.message
+  } finally {
+    saving.value = false
+  }
+}
+
 async function recordPayment() {
   saving.value = true
   formError.value = ''
@@ -142,10 +198,18 @@ async function recordPayment() {
             </template>
           </p>
           <p v-if="b.notes" class="meta">{{ b.notes }}</p>
+          <p v-if="b.addons.length" class="meta extras">
+            <span v-for="a in b.addons" :key="a.id">
+              {{ a.quantity }} &times; {{ a.name_at_time }}
+            </span>
+          </p>
         </div>
 
         <div class="pay" :class="b.payment_status">
-          <p class="amount mono">{{ money(b.price) }}</p>
+          <p class="amount mono">{{ money(b.total_due) }}</p>
+          <p v-if="Number(b.addons_total) > 0" class="state">
+            {{ money(b.price) }} court + {{ money(b.addons_total) }} extras
+          </p>
           <p class="state">
             {{ STATUS_LABEL[b.payment_status] }}
             <template v-if="b.payment_status === 'partial'">
@@ -165,6 +229,13 @@ async function recordPayment() {
           >
             Take payment
           </AppButton>
+          <AppButton
+            v-if="auth.can('booking.create') && b.status !== 'cancelled'"
+            variant="ghost"
+            @click="openExtras(b)"
+          >
+            Extras
+          </AppButton>
           <template v-if="auth.can('booking.cancel') && b.status === 'confirmed'">
             <AppButton variant="ghost" @click="setStatus(b, 'completed')">Played</AppButton>
             <AppButton variant="ghost" @click="cancel(b)">Cancel</AppButton>
@@ -172,6 +243,44 @@ async function recordPayment() {
         </div>
       </li>
     </ul>
+
+    <AppDialog
+      :open="!!ordering"
+      title="Extras"
+      @update:open="(v) => !v && (ordering = null)"
+    >
+      <template v-if="ordering">
+        <p class="detail">{{ ordering.who }} &middot; {{ ordering.court_name }}</p>
+        <p v-if="!catalogue.length" class="detail">
+          This venue has nothing on offer for that sport yet. Add items under Extras.
+        </p>
+        <ul v-else class="basket">
+          <li v-for="item in catalogue" :key="item.id">
+            <div>
+              <p class="item">{{ item.label }}</p>
+              <p class="meta mono">{{ money(item.price) }}</p>
+            </div>
+            <div class="stepper">
+              <button type="button" :disabled="!basket[item.id]" @click="bump(item, -1)">
+                &minus;
+              </button>
+              <span class="mono qty">{{ basket[item.id] || 0 }}</span>
+              <button
+                type="button"
+                :disabled="(basket[item.id] || 0) >= item.max_per_booking"
+                @click="bump(item, 1)"
+              >
+                +
+              </button>
+            </div>
+          </li>
+        </ul>
+        <p v-if="formError" class="alert" role="alert">{{ formError }}</p>
+        <AppButton v-if="catalogue.length" :loading="saving" @click="saveExtras">
+          Save &middot; {{ money(basketTotal) }}
+        </AppButton>
+      </template>
+    </AppDialog>
 
     <AppDialog
       :open="!!paying"
@@ -399,6 +508,69 @@ form :deep(.btn) {
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
   background: var(--surface);
+}
+
+.extras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.basket {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  overflow: hidden;
+}
+
+.basket li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 12px;
+  background: var(--surface);
+}
+
+.item {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.stepper button {
+  width: 30px;
+  height: 30px;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+
+.stepper button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.qty {
+  min-width: 24px;
+  text-align: center;
+  font-size: 14px;
 }
 
 .detail {
