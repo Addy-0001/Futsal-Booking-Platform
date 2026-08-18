@@ -139,6 +139,62 @@ async function saveExtras() {
   }
 }
 
+// Splitting the bill ---------------------------------------------------------
+
+const splitting = ref(null)
+const ways = ref(4)
+const parts = ref([])
+const splitError = ref('')
+
+async function openSplit(booking) {
+  splitting.value = booking
+  ways.value = 4
+  splitError.value = ''
+  await loadSplit()
+}
+
+/** The server does the arithmetic, so rounding has one implementation. */
+async function loadSplit() {
+  splitError.value = ''
+  try {
+    const r = await api(
+      `/admin/venues/${venueId.value}/bookings/${splitting.value.id}/split/?ways=${ways.value}`,
+    )
+    parts.value = r.parts.map((amount, i) => ({
+      amount: String(amount),
+      name: '',
+      method: 'cash',
+      key: i,
+    }))
+  } catch (e) {
+    splitError.value = e.message
+    parts.value = []
+  }
+}
+
+const splitTotal = computed(() =>
+  parts.value.reduce((sum, p) => sum + (Number(p.amount) || 0), 0),
+)
+
+const splitShort = computed(() => Number(splitting.value?.balance || 0) - splitTotal.value)
+
+async function saveSplit() {
+  saving.value = true
+  splitError.value = ''
+  try {
+    await api(`/admin/venues/${venueId.value}/bookings/${splitting.value.id}/split/`, {
+      method: 'POST',
+      body: { parts: parts.value.map(({ amount, name, method }) => ({ amount, name, method })) },
+    })
+    splitting.value = null
+    await load()
+  } catch (e) {
+    splitError.value = e.message
+  } finally {
+    saving.value = false
+  }
+}
+
 async function recordPayment() {
   saving.value = true
   formError.value = ''
@@ -230,6 +286,13 @@ async function recordPayment() {
             Take payment
           </AppButton>
           <AppButton
+            v-if="auth.can('payment.record') && b.status !== 'cancelled' && Number(b.balance) > 0"
+            variant="ghost"
+            @click="openSplit(b)"
+          >
+            Split
+          </AppButton>
+          <AppButton
             v-if="auth.can('booking.create') && b.status !== 'cancelled'"
             variant="ghost"
             @click="openExtras(b)"
@@ -243,6 +306,59 @@ async function recordPayment() {
         </div>
       </li>
     </ul>
+
+    <AppDialog
+      :open="!!splitting"
+      title="Split the bill"
+      @update:open="(v) => !v && (splitting = null)"
+    >
+      <template v-if="splitting">
+        <p class="detail">
+          {{ splitting.who }} &middot; {{ money(splitting.balance) }} still to collect.
+        </p>
+        <label class="ways">
+          <span>Between</span>
+          <input v-model.number="ways" type="number" min="2" max="30" @change="loadSplit" />
+          <span>people</span>
+        </label>
+
+        <ul class="parts">
+          <li v-for="(p, i) in parts" :key="p.key">
+            <input
+              v-model="p.name"
+              type="text"
+              class="pname"
+              :placeholder="`Player ${i + 1}`"
+              :aria-label="`Name for part ${i + 1}`"
+            />
+            <input
+              v-model="p.amount"
+              type="number"
+              min="0"
+              class="pamt mono"
+              :aria-label="`Amount for part ${i + 1}`"
+            />
+            <select v-model="p.method" :aria-label="`Method for part ${i + 1}`">
+              <option v-for="[value, label] in METHODS" :key="value" :value="value">
+                {{ label }}
+              </option>
+            </select>
+          </li>
+        </ul>
+
+        <p class="tally" :class="{ short: Math.abs(splitShort) > 0.5 }">
+          {{ money(splitTotal) }} of {{ money(splitting.balance) }}
+          <template v-if="Math.abs(splitShort) > 0.5">
+            &middot; {{ splitShort > 0 ? `${money(splitShort)} short` : `${money(-splitShort)} over` }}
+          </template>
+        </p>
+
+        <p v-if="splitError" class="alert" role="alert">{{ splitError }}</p>
+        <AppButton :loading="saving" :disabled="!parts.length" @click="saveSplit">
+          Record {{ parts.length }} payments
+        </AppButton>
+      </template>
+    </AppDialog>
 
     <AppDialog
       :open="!!ordering"
@@ -508,6 +624,67 @@ form :deep(.btn) {
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
   background: var(--surface);
+}
+
+.ways {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+.ways input {
+  width: 70px;
+  padding: 7px 9px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+}
+
+.parts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 6px;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+
+.parts li {
+  display: grid;
+  grid-template-columns: 1fr 90px 96px;
+  gap: 6px;
+}
+
+.parts input,
+.parts select {
+  padding: 7px 9px;
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  min-width: 0;
+}
+
+.pamt {
+  text-align: right;
+}
+
+.tally {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.tally.short {
+  color: var(--accent);
 }
 
 .extras {

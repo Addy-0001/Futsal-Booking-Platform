@@ -456,8 +456,35 @@ because it is the number that justifies the commission.
 
 **Deferred:** CSV export, comparison against the previous period, and per-sport breakdowns.
 
-## F14 — Split Payment Calculator
+## F14 — Split Payment Calculator [x] DONE 2026-08-18
 Since players often pool money at the venue, a quick POS calculator for venue staff to split the final bill evenly among players or handle "loser pays" dynamics.
+
+**Decisions:**
+- **No new model.** A split is several ordinary `Payment` rows, so cash-up, balance and
+  payment status keep working untouched. A second money table would need reconciling
+  against the first.
+- **Whole rupees, remainder on the first payer.** Nobody carries paisa, and "one of you
+  pays two more" is easier to say than seven different numbers.
+- **The parts always sum to the total**, checked by a property test across many totals and
+  splits. A till short by a rupee a night is a real problem.
+- **It splits the balance, not the price**, so advances are deducted and add-ons included.
+- **No separate loser-pays mode.** The preview fills in an even split and any amount can be
+  edited; uneven is just uneven.
+- **The server does the arithmetic**, so rounding has one implementation.
+- **No SMS.** Everyone is at the counter.
+
+| Surface | Status | What shipped |
+|---|---|---|
+| backend | `[x]` | `even_split` with exact-sum rounding, preview over the outstanding balance, atomic multi-payment recording with per-part name and method, 27 tests |
+| admin | `[x]` | Split dialog on any booking with a balance: ways stepper, editable parts, per-part name and method, running tally flagging short or over |
+| frontend | `[-]` | A counter tool; players do not split their own bill in the app |
+| superadmin | `[-]` | The resulting payments already appear in the platform payment screens |
+
+**Written in one transaction.** Half a split recorded is worse than none, because the
+counter would then have to work out who had already paid.
+
+**Deferred:** saving a split for later, per-player balances across games, and splitting by
+percentage rather than amount.
 
 ## F15 — Blacklisting and Player Penalties
 A system for venues to flag or temporarily ban phone numbers that frequently no-show or damage property.

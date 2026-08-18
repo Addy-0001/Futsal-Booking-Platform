@@ -1,5 +1,7 @@
 from decimal import Decimal
 
+from django.core.exceptions import ValidationError as DjangoValidationError
+
 from django.db.models import F, Sum
 from django.shortcuts import get_object_or_404
 from rest_framework import status, viewsets
@@ -23,6 +25,14 @@ from .serializers import (
     QuerySerializer,
 )
 from .services import advance_due, quote
+from .splits import preview as split_preview, record_split
+
+
+def as_400(error):
+    return Response(
+        error.message_dict if hasattr(error, "message_dict") else {"detail": error.messages},
+        status=status.HTTP_400_BAD_REQUEST,
+    )
 
 
 class VenueScoped(viewsets.ModelViewSet):
@@ -115,6 +125,44 @@ class PaymentViewSet(viewsets.ModelViewSet):
         from apps.notifications.services import notify_payment_received
 
         notify_payment_received(payment)
+
+
+class SplitView(APIView):
+    """Split one booking's bill across the players at the counter.
+
+    GET previews the arithmetic; POST records it. Both live behind
+    `payment.record`, because a split is just several payments.
+    """
+
+    permission_classes = [HasVenuePermission]
+    required_permission = Perm.PAYMENT_RECORD
+
+    def get_venue_id(self, request):
+        return self.kwargs["venue_id"]
+
+    def _booking(self, venue_id, booking_id):
+        return get_object_or_404(Booking, pk=booking_id, court__venue_id=venue_id)
+
+    def get(self, request, venue_id, booking_id):
+        booking = self._booking(venue_id, booking_id)
+        try:
+            ways = int(request.query_params.get("ways", 2))
+        except (TypeError, ValueError):
+            ways = 2
+        try:
+            return Response(split_preview(booking, ways))
+        except DjangoValidationError as e:
+            return as_400(e)
+
+    def post(self, request, venue_id, booking_id):
+        booking = self._booking(venue_id, booking_id)
+        try:
+            result = record_split(
+                booking, request.data.get("parts") or [], by=request.user
+            )
+        except DjangoValidationError as e:
+            return as_400(e)
+        return Response(result)
 
 
 class TakingsView(APIView):

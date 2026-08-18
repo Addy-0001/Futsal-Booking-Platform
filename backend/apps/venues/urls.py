@@ -8,6 +8,7 @@ from apps.pricing.views import (
     PlatformRevenueView,
     PriceRuleViewSet,
     QuoteView,
+    SplitView,
     TakingsView,
 )
 
@@ -34,5 +35,10 @@ urlpatterns = [
     path("admin/venues/<int:venue_id>/", include(venue_scoped.urls)),
     path(
         "admin/venues/<int:venue_id>/takings/", TakingsView.as_view(), name="venue-takings"
+    ),
+    path(
+        "admin/venues/<int:venue_id>/bookings/<int:booking_id>/split/",
+        SplitView.as_view(),
+        name="venue-split",
     ),
 ]
