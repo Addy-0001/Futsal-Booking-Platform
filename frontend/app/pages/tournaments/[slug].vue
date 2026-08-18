@@ -41,20 +41,36 @@ async function enter() {
   }
 }
 
-const rounds = computed(() => {
+function byRound(matches) {
   const grouped = {}
-  for (const m of t.value.matches) (grouped[m.round_number] ??= []).push(m)
-  return Object.entries(grouped).map(([n, matches]) => ({ round: Number(n), matches }))
-})
+  for (const m of matches) (grouped[m.round_number] ??= []).push(m)
+  return Object.entries(grouped).map(([n, ms]) => ({ round: Number(n), matches: ms }))
+}
+
+// A groups tournament has two halves: the matchdays, then the bracket that comes
+// out of them. Everything else is one list.
+const groupRounds = computed(() => byRound(t.value.matches.filter((m) => m.group)))
+const bracketRounds = computed(() => byRound(t.value.matches.filter((m) => !m.group)))
+
+function matchdayLabel(n) {
+  return `Matchday ${n}`
+}
 
 function roundLabel(n) {
-  if (t.value.format === 'league') return `Matchday ${n}`
-  const total = rounds.value.length
+  if (t.value.format === 'league') return matchdayLabel(n)
+  const total = Math.max(...bracketRounds.value.map((r) => r.round))
   if (n === total) return 'Final'
   if (n === total - 1) return 'Semi-finals'
   if (n === total - 2) return 'Quarter-finals'
   return `Round ${n}`
 }
+
+const FORMAT_LABELS = {
+  knockout: 'knockout',
+  league: 'league',
+  groups: 'groups then knockout',
+}
+const formatLabel = computed(() => FORMAT_LABELS[t.value.format] ?? t.value.format)
 
 useSeoMeta({
   title: () => `${t.value.name} at ${t.value.venue_name} | Booksal`,
@@ -73,7 +89,7 @@ useSeoMeta({
 
     <header class="hero">
       <p class="badges">
-        <span class="tag">{{ t.format }}</span>
+        <span class="tag">{{ formatLabel }}</span>
         <span v-if="t.is_open_for_entries" class="tag open">taking entries</span>
         <span v-else class="tag">{{ t.status }}</span>
       </p>
@@ -101,7 +117,10 @@ useSeoMeta({
     <section v-if="t.teams.length" class="block">
       <h2>Teams</h2>
       <ul class="teams">
-        <li v-for="team in t.teams" :key="team.id">{{ team.name }}</li>
+        <li v-for="team in t.teams" :key="team.id">
+          {{ team.name }}
+          <span v-if="team.group_name" class="pool">{{ team.group_name }}</span>
+        </li>
       </ul>
     </section>
 
@@ -133,9 +152,64 @@ useSeoMeta({
       </table>
     </section>
 
-    <section v-if="t.matches.length" class="block">
+    <section v-if="t.groups.length" class="block">
+      <h2>Groups</h2>
+      <p class="note">Top {{ t.qualifiers_per_group }} from each group go through.</p>
+      <div class="pools">
+        <article v-for="g in t.groups" :key="g.group">
+          <h3>Group {{ g.name }}</h3>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Team</th>
+                <th scope="col" class="num">P</th>
+                <th scope="col" class="num">W</th>
+                <th scope="col" class="num">D</th>
+                <th scope="col" class="num">L</th>
+                <th scope="col" class="num">GD</th>
+                <th scope="col" class="num">Pts</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(row, i) in g.rows" :key="row.team" :class="{ through: i < g.qualify }">
+                <th scope="row">{{ i + 1 }}. {{ row.name }}</th>
+                <td class="num mono">{{ row.played }}</td>
+                <td class="num mono">{{ row.won }}</td>
+                <td class="num mono">{{ row.drawn }}</td>
+                <td class="num mono">{{ row.lost }}</td>
+                <td class="num mono">{{ row.goal_difference }}</td>
+                <td class="num mono pts">{{ row.points }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </article>
+      </div>
+    </section>
+
+    <section v-if="groupRounds.length" class="block">
+      <h2>Group matches</h2>
+      <article v-for="r in groupRounds" :key="r.round" class="round">
+        <h3>{{ matchdayLabel(r.round) }}</h3>
+        <ul class="fixtures">
+          <li v-for="m in r.matches" :key="m.id">
+            <span class="pool">{{ m.group_name }}</span>
+            <span class="teams-line">
+              {{ m.home_name || 'TBC' }} <span class="v">v</span> {{ m.away_name || 'TBC' }}
+            </span>
+            <span v-if="m.status === 'played'" class="score mono">
+              {{ m.home_score }} - {{ m.away_score }}
+            </span>
+            <span v-if="m.starts_at" class="when mono">
+              {{ day(m.starts_at) }} {{ time(m.starts_at) }}
+            </span>
+          </li>
+        </ul>
+      </article>
+    </section>
+
+    <section v-if="bracketRounds.length" class="block">
       <h2>{{ t.format === 'league' ? 'Fixtures' : 'Bracket' }}</h2>
-      <article v-for="r in rounds" :key="r.round" class="round">
+      <article v-for="r in bracketRounds" :key="r.round" class="round">
         <h3>{{ roundLabel(r.round) }}</h3>
         <ul class="fixtures">
           <li v-for="m in r.matches" :key="m.id">
@@ -153,6 +227,10 @@ useSeoMeta({
         </ul>
       </article>
     </section>
+
+    <p v-if="t.format === 'groups' && !bracketRounds.length && groupRounds.length" class="note">
+      The knockout is drawn once every group match has been played.
+    </p>
 
     <div v-if="entering" class="sheet">
       <form novalidate @submit.prevent="enter">
@@ -333,6 +411,33 @@ tbody th {
 
 .pts {
   font-weight: 600;
+}
+
+.note {
+  margin: 0 0 14px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+.pools {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+}
+
+/* The qualifying places, marked the way a printed table marks them. */
+.through th[scope='row'] {
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--brand);
+}
+
+.pool {
+  padding: 1px 8px;
+  font-size: 11.5px;
+  font-weight: 500;
+  border-radius: var(--r-full);
+  background: var(--surface-2);
+  color: var(--ink-2);
 }
 
 .round {

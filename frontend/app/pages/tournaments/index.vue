@@ -8,6 +8,12 @@ const { data: tournaments } = await useFetch('/tournaments/', {
   default: () => [],
 })
 
+const FORMAT_LABELS = {
+  knockout: 'knockout',
+  league: 'league',
+  groups: 'groups then knockout',
+}
+
 useSeoMeta({
   title: 'Tournaments and leagues | Booksal',
   description:
@@ -32,7 +38,7 @@ useSeoMeta({
       <li v-for="t in tournaments" :key="t.id">
         <NuxtLink :to="`/tournaments/${t.slug}`">
           <p class="badges">
-            <span class="tag">{{ t.format }}</span>
+            <span class="tag">{{ FORMAT_LABELS[t.format] ?? t.format }}</span>
             <span v-if="t.is_open_for_entries" class="tag open">taking entries</span>
             <span v-else class="tag">{{ t.status }}</span>
           </p>

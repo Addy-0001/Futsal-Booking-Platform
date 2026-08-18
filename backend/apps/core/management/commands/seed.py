@@ -46,7 +46,11 @@ from apps.matchmaking.models import (
     SkillLevel,
 )
 from apps.matchmaking.services import join as join_game
-from apps.tournaments.services import generate_fixtures, record_result
+from apps.tournaments.services import (
+    generate_fixtures,
+    generate_knockout,
+    record_result,
+)
 from apps.venues.models import Court, OpeningHours, Sport, Venue
 
 PASSWORD = "booksal-dev-2026"
@@ -561,6 +565,40 @@ def seed_f08(out):
     )
     # Two entries still waiting on the venue, so the approval queue is not empty.
     add_teams(league, ["Basundhara Rovers", "Chabahil XI"], accepted=False)
+
+    # Groups then knockout: the group stage is decided and the bracket is drawn,
+    # with the final still to play. Shows both halves of the format at once.
+    worldcup = Tournament.objects.create(
+        venue=bhaktapur,
+        sport=futsal,
+        name="Bhaktapur Champions Trophy",
+        format=Format.GROUPS,
+        starts_on=today - timedelta(days=3),
+        ends_on=today + timedelta(days=1),
+        entry_fee=Decimal("4000"),
+        max_teams=8,
+        group_count=2,
+        qualifiers_per_group=2,
+        status=TournamentStatus.CLOSED,
+        description="Eight teams, two groups, top two from each into the semi-finals.",
+    )
+    add_teams(
+        worldcup,
+        ["Bagmati Rovers", "Nagarkot United", "Duwakot FC", "Sano Thimi SC",
+         "Gatthaghar Athletic", "Lokanthali XI", "Radhe Radhe FC", "Sirutar Stars"],
+    )
+    generate_fixtures(worldcup)
+    # Vary the scores so the tables separate on goal difference, not just points.
+    for i, match in enumerate(
+        worldcup.matches.filter(group__isnull=False).order_by("round_number", "order")
+    ):
+        record_result(match, 3 - (i % 3), i % 3)
+    generate_knockout(worldcup)
+    # Play the semis, leave the final.
+    for match in worldcup.matches.filter(group__isnull=True).order_by("round_number"):
+        match.refresh_from_db()
+        if match.feeds_into_id and match.home_id and match.away_id:
+            record_result(match, 2, 1)
 
     out(
         f"F08: {Tournament.objects.count()} tournaments, "

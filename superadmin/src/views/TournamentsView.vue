@@ -12,6 +12,12 @@ const tournaments = ref([])
 const loading = ref(true)
 const loadError = ref('')
 
+const FORMAT_LABELS = {
+  knockout: 'knockout',
+  league: 'league',
+  groups: 'groups then knockout',
+}
+
 const STATUS_CLASS = {
   open: 'good',
   running: 'warn',
@@ -92,7 +98,13 @@ const totals = computed(() => ({
           <tr v-for="t in tournaments" :key="t.id">
             <th scope="row">
               {{ t.name }}
-              <p class="ops-muted">{{ t.format }} &middot; {{ t.sport_name }}</p>
+              <p class="ops-muted">
+                {{ FORMAT_LABELS[t.format] ?? t.format }}
+                <template v-if="t.format === 'groups'">
+                  ({{ t.group_count }} groups, top {{ t.qualifiers_per_group }})
+                </template>
+                &middot; {{ t.sport_name }}
+              </p>
             </th>
             <td>{{ t.venue_name }}</td>
             <td class="mono">{{ day(`${t.starts_on}T12:00:00`) }}</td>

@@ -3,14 +3,15 @@ from rest_framework import serializers
 
 from apps.accounts.validators import normalize_phone
 
-from .models import Match, Team, TeamStatus, Tournament
-from .services import champion, standings
+from .models import Format, Match, Team, TeamStatus, Tournament
+from .services import champion, group_tables, standings
 
 
 class TeamSerializer(serializers.ModelSerializer):
     fee_outstanding = serializers.DecimalField(
         max_digits=10, decimal_places=2, read_only=True
     )
+    group_name = serializers.CharField(source="group.name", read_only=True, default="")
 
     class Meta:
         model = Team
@@ -23,12 +24,14 @@ class TeamSerializer(serializers.ModelSerializer):
             "roster",
             "status",
             "seed",
+            "group",
+            "group_name",
             "amount_paid",
             "fee_outstanding",
             "note",
             "created_at",
         )
-        read_only_fields = ("id", "tournament", "fee_outstanding", "created_at")
+        read_only_fields = ("id", "tournament", "fee_outstanding", "group_name", "created_at")
 
     def validate_captain_phone(self, value):
         try:
@@ -40,15 +43,18 @@ class TeamSerializer(serializers.ModelSerializer):
 class PublicTeamSerializer(serializers.ModelSerializer):
     """What the public sees. Never the captain's phone number."""
 
+    group_name = serializers.CharField(source="group.name", read_only=True, default="")
+
     class Meta:
         model = Team
-        fields = ("id", "name", "status", "seed")
+        fields = ("id", "name", "status", "seed", "group", "group_name")
 
 
 class MatchSerializer(serializers.ModelSerializer):
     home_name = serializers.CharField(source="home.name", read_only=True, default="")
     away_name = serializers.CharField(source="away.name", read_only=True, default="")
     court_name = serializers.CharField(source="court.name", read_only=True, default="")
+    group_name = serializers.CharField(source="group.name", read_only=True, default="")
     is_bye = serializers.BooleanField(read_only=True)
     winner = serializers.SerializerMethodField()
 
@@ -58,6 +64,8 @@ class MatchSerializer(serializers.ModelSerializer):
             "id",
             "round_number",
             "order",
+            "group",
+            "group_name",
             "home",
             "home_name",
             "away",
@@ -72,7 +80,15 @@ class MatchSerializer(serializers.ModelSerializer):
             "winner",
             "note",
         )
-        read_only_fields = ("id", "round_number", "order", "is_bye", "winner")
+        read_only_fields = (
+            "id",
+            "round_number",
+            "order",
+            "group",
+            "group_name",
+            "is_bye",
+            "winner",
+        )
 
     def get_winner(self, obj):
         w = obj.winner
@@ -107,6 +123,8 @@ class TournamentSerializer(serializers.ModelSerializer):
             "max_teams",
             "match_minutes",
             "rounds",
+            "group_count",
+            "qualifiers_per_group",
             "team_count",
             "is_open_for_entries",
             "created_at",
@@ -118,6 +136,23 @@ class TournamentSerializer(serializers.ModelSerializer):
     def get_team_count(self, obj):
         return obj.teams.filter(status=TeamStatus.ACCEPTED).count()
 
+    def validate(self, attrs):
+        """Run the model's own rules, which DRF would otherwise skip.
+
+        Group counts and qualifier counts have to agree with each other, and that
+        check belongs on the model where every caller gets it.
+        """
+        instance = self.instance or Tournament()
+        for key, value in attrs.items():
+            setattr(instance, key, value)
+        try:
+            instance.clean()
+        except DjangoValidationError as e:
+            raise serializers.ValidationError(
+                e.message_dict if hasattr(e, "message_dict") else e.messages
+            )
+        return attrs
+
 
 class TournamentDetailSerializer(TournamentSerializer):
     """Adds everything a bracket or table needs, in one request."""
@@ -125,6 +160,8 @@ class TournamentDetailSerializer(TournamentSerializer):
     teams = serializers.SerializerMethodField()
     matches = serializers.SerializerMethodField()
     table = serializers.SerializerMethodField()
+    groups = serializers.SerializerMethodField()
+    knockout_ready = serializers.SerializerMethodField()
     winner = serializers.SerializerMethodField()
     fee_expected = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
     fee_collected = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
@@ -134,6 +171,8 @@ class TournamentDetailSerializer(TournamentSerializer):
             "teams",
             "matches",
             "table",
+            "groups",
+            "knockout_ready",
             "winner",
             "fee_expected",
             "fee_collected",
@@ -153,7 +192,21 @@ class TournamentDetailSerializer(TournamentSerializer):
         ).data
 
     def get_table(self, obj):
-        return standings(obj) if obj.format == "league" else []
+        return standings(obj) if obj.format == Format.LEAGUE else []
+
+    def get_groups(self, obj):
+        return group_tables(obj) if obj.format == Format.GROUPS else []
+
+    def get_knockout_ready(self, obj):
+        """Whether the Generate knockout action should be offered.
+
+        True once every group match is played and no bracket has been drawn yet.
+        """
+        if obj.format != Format.GROUPS or not obj.groups.exists():
+            return False
+        if obj.matches.filter(group__isnull=True).exists():
+            return False
+        return not obj.matches.filter(group__isnull=False, status="scheduled").exists()
 
     def get_winner(self, obj):
         w = champion(obj)

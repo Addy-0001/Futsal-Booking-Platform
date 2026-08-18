@@ -360,3 +360,96 @@ class FixtureApiTests(ApiBase):
         self.assertEqual(
             self.client_for(boss).get(self.url("tournaments/")).status_code, 200
         )
+
+
+class GroupsApiTests(ApiBase):
+    """The World Cup shape, driven the way the admin panel drives it."""
+
+    def setUp(self):
+        super().setUp()
+        self.tournament.format = Format.GROUPS
+        self.tournament.group_count = 2
+        self.tournament.qualifiers_per_group = 2
+        self.tournament.max_teams = 8
+        self.tournament.save()
+        for i in range(8):
+            self.add_team(f"Team {chr(65 + i)}")
+        self.c = self.client_for(self.owner)
+
+    def path(self, action):
+        return self.url(f"tournaments/{self.tournament.pk}/{action}/")
+
+    def play_groups(self):
+        for match in self.tournament.matches.filter(group__isnull=False):
+            self.c.post(
+                self.url(f"tournament-matches/{match.pk}/result/"),
+                {"home_score": 2, "away_score": 1},
+                format="json",
+            )
+
+    def test_generate_draws_the_groups_only(self):
+        r = self.c.post(self.path("generate"))
+        self.assertEqual(r.status_code, 200, r.data)
+        # Two groups of four, six matches each.
+        self.assertEqual(r.data["created"], 12)
+        self.assertEqual(len(r.data["tournament"]["groups"]), 2)
+        self.assertFalse(r.data["tournament"]["knockout_ready"])
+
+    def test_the_bracket_is_offered_once_the_groups_are_done(self):
+        self.c.post(self.path("generate"))
+        self.play_groups()
+
+        detail = self.c.get(self.url(f"tournaments/{self.tournament.pk}/"))
+        self.assertTrue(detail.data["knockout_ready"])
+
+        r = self.c.post(self.path("generate-knockout"))
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(r.data["created"], 3)  # two semis and a final
+        self.assertFalse(r.data["tournament"]["knockout_ready"])
+
+    def test_drawing_the_bracket_early_is_refused(self):
+        self.c.post(self.path("generate"))
+        r = self.c.post(self.path("generate-knockout"))
+        self.assertEqual(r.status_code, 400)
+
+    def test_group_tables_are_public(self):
+        self.c.post(self.path("generate"))
+        self.play_groups()
+
+        r = APIClient().get(f"/api/tournaments/{self.tournament.slug}/")
+        self.assertEqual(r.status_code, 200)
+        tables = r.data["groups"]
+        self.assertEqual(len(tables), 2)
+        self.assertEqual(tables[0]["qualify"], 2)
+        self.assertEqual(len(tables[0]["rows"]), 4)
+        self.assertEqual(sum(row["played"] for row in tables[0]["rows"]), 12)
+
+    def test_a_drawn_group_result_is_accepted(self):
+        self.c.post(self.path("generate"))
+        match = self.tournament.matches.first()
+        r = self.c.post(
+            self.url(f"tournament-matches/{match.pk}/result/"),
+            {"home_score": 2, "away_score": 2},
+            format="json",
+        )
+        self.assertEqual(r.status_code, 200, r.data)
+
+    def test_impossible_group_settings_are_refused_on_create(self):
+        r = self.c.post(
+            self.url("tournaments/"),
+            {
+                "sport": self.sport.pk,
+                "name": "Bad Cup",
+                "format": "groups",
+                "starts_on": self.day.isoformat(),
+                "group_count": 4,
+                "max_teams": 6,
+            },
+            format="json",
+        )
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("max_teams", r.data)
+
+    def test_staff_can_run_the_draw_but_an_outsider_cannot(self):
+        r = self.client_for(self.outsider).post(self.path("generate"))
+        self.assertEqual(r.status_code, 403)

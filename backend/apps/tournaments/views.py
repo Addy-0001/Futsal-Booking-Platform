@@ -19,7 +19,14 @@ from .serializers import (
     TournamentEntrySerializer,
     TournamentSerializer,
 )
-from .services import auto_schedule, generate_fixtures, hold_court, record_result, release_court
+from .services import (
+    auto_schedule,
+    generate_fixtures,
+    generate_knockout,
+    hold_court,
+    record_result,
+    release_court,
+)
 
 PUBLIC_STATUSES = (
     TournamentStatus.OPEN,
@@ -136,7 +143,7 @@ class VenueTournamentViewSet(viewsets.ModelViewSet):
     def get_serializer_class(self):
         return (
             TournamentDetailSerializer
-            if self.action in ("retrieve", "generate", "schedule")
+            if self.action in ("retrieve", "generate", "generate_knockout", "schedule")
             else TournamentSerializer
         )
 
@@ -161,6 +168,24 @@ class VenueTournamentViewSet(viewsets.ModelViewSet):
         tournament = self.get_object()
         try:
             count = generate_fixtures(tournament)
+        except DjangoValidationError as e:
+            return as_400(e)
+        tournament.refresh_from_db()
+        return Response(
+            {
+                "created": count,
+                "tournament": TournamentDetailSerializer(
+                    tournament, context=self.get_serializer_context()
+                ).data,
+            }
+        )
+
+    @action(detail=True, methods=["post"], url_path="generate-knockout")
+    def generate_knockout(self, request, venue_id=None, pk=None):
+        """Draw the bracket from the finished group tables."""
+        tournament = self.get_object()
+        try:
+            count = generate_knockout(tournament)
         except DjangoValidationError as e:
             return as_400(e)
         tournament.refresh_from_db()

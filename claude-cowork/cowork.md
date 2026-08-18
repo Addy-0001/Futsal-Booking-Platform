@@ -42,7 +42,8 @@ Practically, for every feature from here on:
 
 ## Status
 
-**Phase:** F09 complete. F06 is the next unbuilt feature.
+**Phase:** F09 complete, plus groups-then-knockout added to F08. F06 is the next unbuilt
+feature.
 
 ### Done
 
@@ -58,8 +59,8 @@ Practically, for every feature from here on:
       invoices, venue-facing statement
 - [x] **F07 Notifications and phone verification** — SMS with pluggable providers,
       editable templates, scheduled reminders, OTP
-- [x] **F08 Tournaments and leagues** — knockout brackets, round-robin leagues, fixtures
-      that hold real court time, entry fees
+- [x] **F08 Tournaments and leagues** — knockout brackets, round-robin leagues, groups
+      then knockout, fixtures that hold real court time, entry fees
 - [x] **F09 Player board** — open-game listings, instant or approval joining, free agent
       profiles, contact numbers behind sign-in
 - [x] Seed data per feature: `manage.py seed`, documented in `claude-cowork/data/`
@@ -211,6 +212,7 @@ GET  /api/tournaments/mine/               a player's own entries
 
 GET  /api/admin/venues/{id}/tournaments/          tournament.manage
 POST /api/admin/venues/{id}/tournaments/{id}/generate/
+POST /api/admin/venues/{id}/tournaments/{id}/generate-knockout/   groups format only
 POST /api/admin/venues/{id}/tournaments/{id}/schedule/    courts, start_day
 GET  /api/admin/venues/{id}/tournament-teams/     ?tournament=
 POST /api/admin/venues/{id}/tournament-teams/{id}/decide/       accept or reject
@@ -230,6 +232,19 @@ on the day).
 
 Knockout byes go to the top seeds and are stored as walkovers. Regenerating or deleting
 a tournament releases every court it held.
+
+Three formats: `knockout`, `league`, and `groups` (round-robin groups then a bracket).
+A groups tournament draws its teams at random into `group_count` groups; the top
+`qualifiers_per_group` from each go through. Group matchdays take rounds 1..N and the
+bracket carries on from N+1, so the round numbering reads straight through.
+
+`generate/` builds the group stage only. `generate-knockout/` draws the bracket, and is
+refused until every group match is played — staff trigger it, so a mistyped score can be
+corrected before courts get held. `knockout_ready` on the detail payload says when to
+offer it.
+
+Whether a match may be drawn is decided per match by `Match.is_knockout`: a group match
+may, a bracket tie may not.
 
 ## Player board
 
@@ -318,11 +333,13 @@ cd frontend && npm install && npm run dev     # :3000
 
 Sign in at :5174 as `9801000001` / `booksal-dev-2026`. There is no `/admin/`.
 
-Tests: `cd backend && python manage.py test --parallel 4` (381 passing; use `--parallel`,
+Tests: `cd backend && python manage.py test --parallel 4` (409 passing; use `--parallel`,
 the serial run is slow now).
 
 ## Changelog
 
+- **2026-08-18** — F08b: groups then knockout. Random draw, per-group tables, staff-drawn
+  bracket seeded so group rivals meet as late as possible.
 - **2026-08-18** — F09: player board. Open-game listings that reserve nothing, per-listing
   join policy, free agent profiles, numbers behind sign-in.
 - **2026-08-17** — F08: tournaments and leagues, fixtures holding real court time.

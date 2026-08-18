@@ -79,6 +79,8 @@ function edit(tournament) {
         max_teams: 8,
         match_minutes: 60,
         rounds: 1,
+        group_count: 2,
+        qualifiers_per_group: 2,
         status: 'draft',
         description: '',
       }
@@ -102,6 +104,8 @@ async function save() {
     max_teams: t.max_teams,
     match_minutes: t.match_minutes,
     rounds: t.format === 'knockout' ? 1 : t.rounds,
+    group_count: t.group_count,
+    qualifiers_per_group: t.qualifiers_per_group,
   }
   try {
     await api(
@@ -138,6 +142,21 @@ async function generate() {
   try {
     const r = await api(
       `/admin/venues/${venueId.value}/tournaments/${detail.value.id}/generate/`,
+      { method: 'POST' },
+    )
+    detail.value = r.tournament
+    tab.value = 'fixtures'
+    await load()
+  } catch (e) {
+    actionError.value = e.message
+  }
+}
+
+async function drawKnockout() {
+  actionError.value = ''
+  try {
+    const r = await api(
+      `/admin/venues/${venueId.value}/tournaments/${detail.value.id}/generate-knockout/`,
       { method: 'POST' },
     )
     detail.value = r.tournament
@@ -232,12 +251,26 @@ const rounds = computed(() => {
 
 function roundLabel(n) {
   if (detail.value?.format === 'league') return `Matchday ${n}`
-  const total = rounds.value.length
+  // In the groups format the matchdays come first, then the bracket carries on
+  // from there, so which one a round is depends on whether it has groups in it.
+  const matches = (detail.value?.matches ?? []).filter((m) => m.round_number === n)
+  if (matches.some((m) => m.group)) return `Matchday ${n}`
+
+  const bracket = (detail.value?.matches ?? []).filter((m) => !m.group)
+  const total = Math.max(...bracket.map((m) => m.round_number))
   if (n === total) return 'Final'
   if (n === total - 1) return 'Semi-finals'
   if (n === total - 2) return 'Quarter-finals'
   return `Round ${n}`
 }
+
+// A knockout tie must produce a winner; a group match may be drawn.
+const scoringIsKnockout = computed(
+  () =>
+    !!scoring.value &&
+    !scoring.value.group &&
+    (detail.value?.format === 'knockout' || detail.value?.format === 'groups'),
+)
 </script>
 
 <template>
@@ -290,7 +323,15 @@ function roundLabel(n) {
         </div>
         <div class="actions">
           <AppButton variant="secondary" @click="generate">
-            {{ detail.matches.length ? 'Regenerate fixtures' : 'Generate fixtures' }}
+            <template v-if="detail.format === 'groups'">
+              {{ detail.groups.length ? 'Redraw groups' : 'Draw groups' }}
+            </template>
+            <template v-else>
+              {{ detail.matches.length ? 'Regenerate fixtures' : 'Generate fixtures' }}
+            </template>
+          </AppButton>
+          <AppButton v-if="detail.knockout_ready" @click="drawKnockout">
+            Draw the knockout
           </AppButton>
           <AppButton
             v-if="detail.matches.length"
@@ -318,6 +359,14 @@ function roundLabel(n) {
           @click="tab = 'table'"
         >
           Table
+        </button>
+        <button
+          v-if="detail.format === 'groups' && detail.groups.length"
+          type="button"
+          :aria-current="tab === 'groups'"
+          @click="tab = 'groups'"
+        >
+          Groups
         </button>
       </nav>
 
@@ -349,6 +398,7 @@ function roundLabel(n) {
               <th scope="row">
                 {{ t.name }}
                 <span class="tag" :class="t.status">{{ t.status }}</span>
+                <span v-if="t.group_name" class="tag">Group {{ t.group_name }}</span>
               </th>
               <td>
                 {{ t.captain_name }}
@@ -390,6 +440,7 @@ function roundLabel(n) {
             <h3>{{ roundLabel(r.round) }}</h3>
             <ul class="fixtures">
               <li v-for="m in r.matches" :key="m.id">
+                <span v-if="m.group_name" class="tag">Group {{ m.group_name }}</span>
                 <span class="teams">
                   {{ m.home_name || 'TBC' }} <span class="v">v</span>
                   {{ m.away_name || 'TBC' }}
@@ -411,6 +462,47 @@ function roundLabel(n) {
                 </AppButton>
               </li>
             </ul>
+          </article>
+        </div>
+      </template>
+
+      <!-- Group tables -->
+      <template v-else-if="tab === 'groups'">
+        <p class="sub">
+          The top {{ detail.qualifiers_per_group }} from each group go through. Level on
+          points is separated by goal difference, then goals scored.
+        </p>
+        <div class="groupTables">
+          <article v-for="g in detail.groups" :key="g.group">
+            <h3>Group {{ g.name }}</h3>
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Team</th>
+                  <th scope="col" class="num">P</th>
+                  <th scope="col" class="num">W</th>
+                  <th scope="col" class="num">D</th>
+                  <th scope="col" class="num">L</th>
+                  <th scope="col" class="num">GD</th>
+                  <th scope="col" class="num">Pts</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="(row, i) in g.rows"
+                  :key="row.team"
+                  :class="{ through: i < g.qualify }"
+                >
+                  <th scope="row">{{ i + 1 }}. {{ row.name }}</th>
+                  <td class="num mono">{{ row.played }}</td>
+                  <td class="num mono">{{ row.won }}</td>
+                  <td class="num mono">{{ row.drawn }}</td>
+                  <td class="num mono">{{ row.lost }}</td>
+                  <td class="num mono">{{ row.goal_difference }}</td>
+                  <td class="num mono pts">{{ row.points }}</td>
+                </tr>
+              </tbody>
+            </table>
           </article>
         </div>
       </template>
@@ -463,6 +555,7 @@ function roundLabel(n) {
           <select v-model="editing.format">
             <option value="knockout">Knockout</option>
             <option value="league">League</option>
+            <option value="groups">Groups, then knockout</option>
           </select>
         </label>
         <label class="select">
@@ -521,7 +614,7 @@ function roundLabel(n) {
             step="15"
           />
           <AppField
-            v-if="editing.format === 'league'"
+            v-if="editing.format !== 'knockout'"
             v-model.number="editing.rounds"
             label="Times each pair meets"
             type="number"
@@ -529,6 +622,30 @@ function roundLabel(n) {
             max="4"
           />
         </div>
+        <template v-if="editing.format === 'groups'">
+          <div class="two">
+            <AppField
+              v-model.number="editing.group_count"
+              label="Groups"
+              type="number"
+              min="2"
+              max="26"
+              :error="fieldErrors.group_count?.[0] || ''"
+            />
+            <AppField
+              v-model.number="editing.qualifiers_per_group"
+              label="Qualify per group"
+              type="number"
+              min="1"
+              :error="fieldErrors.qualifiers_per_group?.[0] || ''"
+            />
+          </div>
+          <p class="meta">
+            Teams are drawn at random into {{ editing.group_count }} groups. The top
+            {{ editing.qualifiers_per_group }} from each go into a knockout you draw once
+            the groups are decided.
+          </p>
+        </template>
         <AppField v-model="editing.description" label="Description" />
 
         <p v-if="formError" class="alert" role="alert">{{ formError }}</p>
@@ -576,7 +693,7 @@ function roundLabel(n) {
             required
           />
         </div>
-        <p v-if="detail.format === 'knockout'" class="meta">
+        <p v-if="scoringIsKnockout" class="meta">
           A knockout cannot be drawn. Record the shootout result as the score.
         </p>
         <AppButton type="submit">Save result</AppButton>
@@ -835,6 +952,25 @@ tbody th {
 .rounds {
   display: grid;
   gap: 20px;
+}
+
+.groupTables {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  margin-top: 12px;
+}
+
+.groupTables h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* The qualifying places, marked the way a printed table marks them. */
+.through th[scope='row'] {
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .fixtures {

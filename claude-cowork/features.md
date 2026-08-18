@@ -192,7 +192,8 @@ whose templates ship but which only F06 will emit.
 A module for venues to schedule and manage local tournaments, including bracket generation, team registrations, and entry fee tracking.
 
 **Decisions:**
-- **Formats:** single-elimination knockout and round-robin league. No group stage.
+- **Formats:** single-elimination knockout, round-robin league, and groups then knockout
+  (added 2026-08-18, see below).
 - **Court time:** fixtures hold real court time through the existing conflict engine, so
   nobody can book a pitch mid-tournament. Respects the court tree.
 - **Entry fees:** reuse F03's payment ledger, with **no platform commission**, because the
@@ -221,8 +222,46 @@ reach "finished".
 
 **Unschedulable matches are counted and surfaced**, never silently dropped.
 
-**Deferred:** group stages, third-place playoffs, and per-player statistics (the roster is
-free text by choice).
+**Deferred:** third-place playoffs and per-player statistics (the roster is free text by
+choice).
+
+### F08b — Groups then knockout [x] DONE 2026-08-18
+The World Cup shape: a round-robin group stage, then the qualifiers into a bracket.
+
+**Decisions:**
+- **Random draw.** Teams are shuffled and dealt into groups. Seeding pots would keep the
+  strong sides apart, but an open draw is better for a local competition. Staff can move a
+  team and redraw.
+- **Top N per group, set by staff.** Default two. No best-third-placed rule, so the number
+  of qualifiers is always `groups × N`.
+- **Goal difference first**, then goals scored, then name — the same rule the league table
+  already used, so one code path serves both.
+- **Staff press a button** to draw the bracket, once every group match is played. Not
+  automatic on the last result, so a mistyped score can be fixed before the bracket locks
+  in and starts holding courts.
+
+| Surface | Status | What shipped |
+|---|---|---|
+| backend | `[x]` | Group model, random draw, parallel group matchdays, per-group tables, qualifier seeding that keeps group rivals apart, `generate-knockout` action, 24 tests |
+| admin | `[x]` | Format picker, group and qualifier counts, group tables with the qualifying places marked, "Draw the knockout" once the groups are done |
+| frontend | `[x]` | Public group tables, group matches by matchday, then the bracket |
+| superadmin | `[x]` | Format and group shape on the cross-venue list |
+
+**Group matchdays and bracket rounds share one numbering.** Groups take rounds 1..N and
+the bracket carries on from N+1, so the competition reads straight through and the existing
+`(tournament, round, order)` uniqueness still holds.
+
+**A group match may be drawn; a knockout tie may not.** That is now decided per match by
+whether it has a group, not by the tournament format.
+
+**Group winners never meet their own group in round one.** The winners-then-runners-up
+ordering handles a full bracket; a bracket padded with byes gets a repair pass that swaps
+away sides.
+
+**A finished group stage does not finish the tournament**, because the bracket has not been
+drawn yet.
+
+**Deferred:** best-third-placed qualification, seeded pots, and head-to-head tiebreaks.
 
 ## F09 — Player Matchmaking (Free Agent Board) [x] DONE 2026-08-18
 A system allowing incomplete teams to broadcast that they need extra players, or solo players to find and join open games.

@@ -36,6 +36,34 @@ approval queue, so the venue panel does not open onto an empty screen.
 Fixtures are **not** generated yet, which is the honest state for a league still taking
 entries: generating early would produce a table missing half its teams.
 
+## Bhaktapur Champions Trophy — groups then knockout
+
+Eight teams at Bhaktapur, two groups of four, top two from each into the semi-finals.
+Seeded mid-competition on purpose: **the group stage is decided, the semis are played,
+and the final is still to come**, so both halves of the format are visible at once.
+
+The draw is random, so which teams are in which group changes every time you reseed.
+What does not change is the shape:
+
+| | |
+|---|---|
+| Matchdays 1-3 | Group A and Group B play in parallel, six matches each |
+| Matchday 4 | Semi-finals: A1 v B2 and B1 v A2 |
+| Matchday 5 | Final, still `scheduled` |
+
+Scores are varied deliberately so the tables separate on goal difference rather than
+finishing level on points.
+
+**The bracket keeps group rivals apart.** Group A's winner meets Group B's runner-up,
+never its own group. With byes in the bracket a repair pass swaps the away sides to keep
+that true.
+
+**A group match may be drawn. A semi-final may not.** That is decided per match by whether
+it belongs to a group, not by the tournament's format.
+
+**The group stage finishing does not finish the tournament** — the bracket has not been
+drawn yet, so the status stays `running`.
+
 ## How court time works
 
 A fixture holds its court by creating a **real Booking**. The F02 conflict engine is the
@@ -78,3 +106,11 @@ court before anyone knows who is in it.
 - Try to book one of those slots on the public site. It is gone, exactly as if another
   player had taken it.
 - Record a drawn knockout result: refused, because a knockout has to separate the teams.
+- Open the **Champions Trophy** on the public site: two group tables with the qualifying
+  places marked, the group matches by matchday, then the bracket.
+- In the venue panel, record the final. The champion appears and the tournament finishes.
+- Create a new tournament with format **Groups, then knockout**. Set four groups with room
+  for only six teams and it refuses: four groups need eight.
+- Draw the groups with fewer than two teams a group and it refuses, naming the shortfall.
+- Press **Draw the knockout** before the groups are done: refused, with the number of
+  matches still to play.

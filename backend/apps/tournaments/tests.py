@@ -23,6 +23,7 @@ from .services import (
     auto_schedule,
     champion,
     generate_fixtures,
+    generate_knockout,
     hold_court,
     record_result,
     release_court,
@@ -220,6 +221,252 @@ class LeagueTests(TournamentBase):
 
         record_result(match, 0, 3)
         self.assertEqual(standings(t)[0]["name"], match.away.name)
+
+
+class GroupsTests(TournamentBase):
+    """Groups then knockout, the World Cup shape."""
+
+    def groups_of(self, teams=8, group_count=2, qualifiers_per_group=2, **kw):
+        return self.make(
+            fmt=Format.GROUPS,
+            teams=teams,
+            group_count=group_count,
+            qualifiers_per_group=qualifiers_per_group,
+            **kw,
+        )
+
+    def play_group_stage(self, tournament, scores=None):
+        """Play every group match. Home wins by default, so the table is decisive."""
+        for i, match in enumerate(
+            tournament.matches.filter(group__isnull=False).order_by("round_number", "order")
+        ):
+            home, away = scores[i] if scores else (2, 1)
+            record_result(match, home, away)
+
+    def test_the_draw_fills_every_group_evenly(self):
+        t = self.groups_of(teams=8, group_count=2)
+        generate_fixtures(t)
+
+        self.assertEqual(t.groups.count(), 2)
+        self.assertEqual([g.name for g in t.groups.all()], ["A", "B"])
+        for group in t.groups.all():
+            self.assertEqual(group.teams.count(), 4)
+
+    def test_every_team_is_drawn_exactly_once(self):
+        t = self.groups_of(teams=8, group_count=4)
+        generate_fixtures(t)
+        drawn = [team.group_id for team in t.accepted_teams]
+        self.assertEqual(len(drawn), 8)
+        self.assertNotIn(None, drawn)
+
+    def test_a_group_is_a_round_robin(self):
+        t = self.groups_of(teams=8, group_count=2)
+        # Two groups of four: six matches each.
+        self.assertEqual(generate_fixtures(t), 12)
+        for group in t.groups.all():
+            self.assertEqual(group.matches.count(), 6)
+            # Nobody plays themselves, and nobody plays outside their group.
+            for match in group.matches.all():
+                self.assertEqual(match.home.group_id, group.id)
+                self.assertEqual(match.away.group_id, group.id)
+
+    def test_groups_play_in_parallel_on_the_same_matchday(self):
+        t = self.groups_of(teams=8, group_count=2)
+        generate_fixtures(t)
+        matchday_one = t.matches.filter(round_number=1)
+        self.assertEqual(matchday_one.count(), 4)
+        self.assertEqual(len({m.group_id for m in matchday_one}), 2)
+
+    def test_generating_leaves_the_bracket_undrawn(self):
+        t = self.groups_of()
+        generate_fixtures(t)
+        self.assertFalse(t.matches.filter(group__isnull=True).exists())
+
+    def test_a_group_match_can_be_drawn(self):
+        t = self.groups_of(teams=4, group_count=2)
+        generate_fixtures(t)
+        match = t.matches.first()
+        record_result(match, 3, 3)
+        match.refresh_from_db()
+        self.assertTrue(match.is_draw)
+        self.assertIsNone(match.winner)
+
+    def test_a_group_table_ignores_the_other_groups(self):
+        t = self.groups_of(teams=8, group_count=2)
+        generate_fixtures(t)
+        self.play_group_stage(t)
+
+        for group in t.groups.all():
+            table = standings(t, group=group)
+            self.assertEqual(len(table), 4)
+            # Four teams, three games each.
+            self.assertEqual(sum(row["played"] for row in table), 12)
+
+    def test_the_group_stage_alone_does_not_finish_the_tournament(self):
+        t = self.groups_of()
+        generate_fixtures(t)
+        self.play_group_stage(t)
+        t.refresh_from_db()
+        self.assertEqual(t.status, TournamentStatus.RUNNING)
+
+    def test_the_knockout_waits_for_the_last_group_match(self):
+        t = self.groups_of()
+        generate_fixtures(t)
+        with self.assertRaises(ValidationError):
+            generate_knockout(t)
+
+    def test_the_top_two_from_each_group_qualify(self):
+        t = self.groups_of(teams=8, group_count=2, qualifiers_per_group=2)
+        generate_fixtures(t)
+        self.play_group_stage(t)
+
+        expected = []
+        for group in t.groups.all():
+            expected += [row["team"] for row in standings(t, group=group)[:2]]
+
+        generate_knockout(t)
+        bracket = t.matches.filter(group__isnull=True)
+        opening = min(bracket.values_list("round_number", flat=True))
+        first_round = bracket.filter(round_number=opening)
+        drawn = set()
+        for match in first_round:
+            drawn |= {match.home_id, match.away_id}
+        self.assertEqual(drawn, set(expected))
+
+    def test_the_bracket_carries_on_from_the_last_matchday(self):
+        t = self.groups_of(teams=8, group_count=2)
+        generate_fixtures(t)
+        self.play_group_stage(t)
+        generate_knockout(t)
+
+        # Three group matchdays, then a semi-final and a final.
+        self.assertEqual(t.matches.filter(group__isnull=False).count(), 12)
+        rounds = sorted(
+            set(
+                t.matches.filter(group__isnull=True).values_list(
+                    "round_number", flat=True
+                )
+            )
+        )
+        self.assertEqual(rounds, [4, 5])
+
+    def test_group_winners_do_not_meet_their_own_group_in_round_one(self):
+        # Five groups of four sending two each is eight qualifiers into an
+        # eight-slot bracket, the case where naive ordering pairs a group
+        # against itself.
+        for group_count in (2, 3, 4):
+            with self.subTest(groups=group_count):
+                t = self.groups_of(
+                    teams=group_count * 4,
+                    group_count=group_count,
+                    name=f"Cup {group_count}",
+                )
+                generate_fixtures(t)
+                self.play_group_stage(t)
+                generate_knockout(t)
+
+                opening = min(
+                    t.matches.filter(group__isnull=True).values_list(
+                        "round_number", flat=True
+                    )
+                )
+                for match in t.matches.filter(group__isnull=True, round_number=opening):
+                    if match.home and match.away:
+                        self.assertNotEqual(
+                            match.home.group_id,
+                            match.away.group_id,
+                            f"{match.home} and {match.away} came out of the same group",
+                        )
+
+    def test_a_knockout_tie_still_cannot_be_drawn(self):
+        t = self.groups_of()
+        generate_fixtures(t)
+        self.play_group_stage(t)
+        generate_knockout(t)
+
+        tie = t.matches.filter(group__isnull=True).order_by("round_number").first()
+        with self.assertRaises(ValidationError):
+            record_result(tie, 1, 1)
+
+    def test_winning_the_final_finishes_the_tournament(self):
+        t = self.groups_of(teams=8, group_count=2)
+        generate_fixtures(t)
+        self.play_group_stage(t)
+        generate_knockout(t)
+
+        for match in t.matches.filter(group__isnull=True).order_by("round_number", "order"):
+            match.refresh_from_db()
+            record_result(match, 3, 1)
+
+        t.refresh_from_db()
+        self.assertEqual(t.status, TournamentStatus.FINISHED)
+        self.assertIsNotNone(champion(t))
+
+    def test_the_champion_comes_from_the_final_not_the_group_table(self):
+        t = self.groups_of(teams=8, group_count=2)
+        generate_fixtures(t)
+        self.play_group_stage(t)
+        self.assertIsNone(champion(t))  # nothing is won until the bracket is played
+
+    def test_redrawing_the_bracket_releases_its_courts(self):
+        t = self.groups_of(teams=8, group_count=2)
+        generate_fixtures(t)
+        self.play_group_stage(t)
+        generate_knockout(t)
+
+        tie = t.matches.filter(group__isnull=True).order_by("round_number").first()
+        hold_court(tie, self.court, at(self.day, 9))
+        booking = tie.booking
+        self.assertFalse(is_free(self.court, at(self.day, 9), at(self.day, 10)))
+
+        generate_knockout(t)
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, BookingStatus.CANCELLED)
+        self.assertTrue(is_free(self.court, at(self.day, 9), at(self.day, 10)))
+
+    def test_a_group_needs_two_teams(self):
+        t = self.groups_of(teams=3, group_count=2)
+        # Three teams cannot fill two groups of two.
+        with self.assertRaises(ValidationError):
+            generate_fixtures(t)
+
+    def test_qualifiers_cannot_exceed_the_group_size(self):
+        t = self.groups_of(teams=4, group_count=2, qualifiers_per_group=3)
+        generate_fixtures(t)
+        self.play_group_stage(t)
+        with self.assertRaises(ValidationError):
+            generate_knockout(t)
+
+    def test_only_a_groups_tournament_has_a_bracket_to_draw(self):
+        t = self.make(fmt=Format.LEAGUE, teams=4)
+        generate_fixtures(t)
+        with self.assertRaises(ValidationError):
+            generate_knockout(t)
+
+    def test_group_settings_have_to_agree(self):
+        t = Tournament(
+            venue=self.venue,
+            sport=self.sport,
+            name="One group",
+            starts_on=self.day,
+            format=Format.GROUPS,
+            group_count=1,
+        )
+        with self.assertRaises(ValidationError):
+            t.full_clean()
+
+    def test_there_must_be_room_for_two_teams_a_group(self):
+        t = Tournament(
+            venue=self.venue,
+            sport=self.sport,
+            name="Too small",
+            starts_on=self.day,
+            format=Format.GROUPS,
+            group_count=4,
+            max_teams=6,
+        )
+        with self.assertRaises(ValidationError):
+            t.full_clean()
 
 
 class CourtHoldingTests(TournamentBase):

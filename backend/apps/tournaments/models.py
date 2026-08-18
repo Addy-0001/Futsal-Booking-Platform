@@ -11,6 +11,7 @@ from apps.venues.models import unique_slug
 class Format(models.TextChoices):
     KNOCKOUT = "knockout", "Knockout"
     LEAGUE = "league", "League"
+    GROUPS = "groups", "Groups then knockout"
 
 
 class TournamentStatus(models.TextChoices):
@@ -49,8 +50,12 @@ class Tournament(models.Model):
     max_teams = models.PositiveSmallIntegerField(default=8)
     # How long one match occupies a court. Drives the auto-scheduler.
     match_minutes = models.PositiveSmallIntegerField(default=60)
-    # League only: how many times each pair meets.
+    # League and group stage: how many times each pair meets.
     rounds = models.PositiveSmallIntegerField(default=1)
+
+    # Groups format only.
+    group_count = models.PositiveSmallIntegerField(default=2)
+    qualifiers_per_group = models.PositiveSmallIntegerField(default=2)
 
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True
@@ -80,6 +85,23 @@ class Tournament(models.Model):
             errors["max_teams"] = "A tournament needs at least two teams."
         if self.format == Format.KNOCKOUT and self.rounds != 1:
             errors["rounds"] = "A knockout is played once through."
+        if self.format == Format.GROUPS:
+            if self.group_count < 2:
+                errors["group_count"] = "Use at least two groups, or run a plain league."
+            if self.group_count > 26:
+                errors["group_count"] = "Groups are lettered A to Z, so 26 is the limit."
+            if self.qualifiers_per_group < 1:
+                errors["qualifiers_per_group"] = "At least one team must come out of a group."
+            if self.group_count * self.qualifiers_per_group < 2:
+                errors["qualifiers_per_group"] = (
+                    "That leaves too few teams to hold a knockout."
+                )
+            # Every group needs two teams to have a fixture at all.
+            if self.max_teams < self.group_count * 2:
+                errors["max_teams"] = (
+                    f"{self.group_count} groups need room for at least "
+                    f"{self.group_count * 2} teams."
+                )
         if errors:
             raise ValidationError(errors)
 
@@ -106,6 +128,27 @@ class Tournament(models.Model):
     @property
     def fee_expected(self):
         return self.entry_fee * self.accepted_teams.count()
+
+
+class Group(models.Model):
+    """One pool in the group stage. Group A, Group B, and so on."""
+
+    tournament = models.ForeignKey(
+        Tournament, on_delete=models.CASCADE, related_name="groups"
+    )
+    name = models.CharField(max_length=20)
+    order = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ("order", "name")
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tournament", "name"], name="unique_group_name_per_tournament"
+            )
+        ]
+
+    def __str__(self):
+        return f"Group {self.name}"
 
 
 class TeamStatus(models.TextChoices):
@@ -142,6 +185,10 @@ class Team(models.Model):
     )
     # Lower seeds meet later. Defaults to registration order.
     seed = models.PositiveSmallIntegerField(default=0)
+    # Set by the draw. Null outside the groups format.
+    group = models.ForeignKey(
+        Group, on_delete=models.SET_NULL, null=True, blank=True, related_name="teams"
+    )
     amount_paid = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"))
     note = models.CharField(max_length=200, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -183,8 +230,16 @@ class Match(models.Model):
         Tournament, on_delete=models.CASCADE, related_name="matches"
     )
     # 1 is the first round played. For a knockout, the final has the highest number.
+    # In the groups format the group matchdays come first and the bracket carries on
+    # from there, so the numbering still reads straight through the competition.
     round_number = models.PositiveSmallIntegerField(default=1)
     order = models.PositiveSmallIntegerField(default=0)
+
+    # Set on group-stage fixtures. A match with no group is a knockout tie, which is
+    # what tells the two halves of a groups tournament apart.
+    group = models.ForeignKey(
+        Group, on_delete=models.CASCADE, null=True, blank=True, related_name="matches"
+    )
 
     home = models.ForeignKey(
         Team, on_delete=models.SET_NULL, null=True, blank=True, related_name="home_matches"
@@ -230,6 +285,16 @@ class Match(models.Model):
 
     def __str__(self):
         return f"R{self.round_number} {self.home or 'TBC'} v {self.away or 'TBC'}"
+
+    @property
+    def is_knockout(self):
+        """A tie that must produce a winner.
+
+        Group matches and league games can be drawn; anything in a bracket cannot.
+        """
+        if self.tournament.format == Format.KNOCKOUT:
+            return True
+        return self.tournament.format == Format.GROUPS and self.group_id is None
 
     @property
     def is_bye(self):
