@@ -20,7 +20,10 @@ const { user } = useAuth()
       </div>
       <div>
         <dt>Number verified</dt>
-        <dd>{{ user.phone_verified ? 'Yes' : 'Not yet' }}</dd>
+        <dd>
+          <template v-if="user.phone_verified">Yes</template>
+          <NuxtLink v-else to="/account/verify">Verify now</NuxtLink>
+        </dd>
       </div>
     </dl>
 

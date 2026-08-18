@@ -42,7 +42,7 @@ Practically, for every feature from here on:
 
 ## Status
 
-**Phase:** F05 complete. Awaiting F06.
+**Phase:** F07 complete. F06 is the next unbuilt feature.
 
 ### Done
 
@@ -56,18 +56,21 @@ Practically, for every feature from here on:
       global search. **Django admin removed entirely.**
 - [x] **F05 Commission and settlements** — per-venue negotiated rates, automatic ledger,
       invoices, venue-facing statement
+- [x] **F07 Notifications and phone verification** — SMS with pluggable providers,
+      editable templates, scheduled reminders, OTP
 - [x] Seed data per feature: `manage.py seed`, documented in `claude-cowork/data/`
 
 ### Not done
 
-- [ ] OTP over SMS. `User.phone_verified` exists; no provider wired, nothing sets it
 - [ ] Password reset, staff invite flow, RBAC management UI
 - [ ] Postgres. Still on sqlite; `DATABASE_URL` is in `.env.example` but unused
 - [ ] CI, deployment, `Dockerfile`
 
 ### Next step
 
-Waiting on F06 in `features.md`.
+**F06 Regular bookings** is the next unbuilt feature, and F07 already laid groundwork for
+it: the `regular.requested` / `.approved` / `.rejected` events and templates exist, so F06
+only has to call `notify()`.
 
 Known gaps worth closing early:
 
@@ -86,7 +89,7 @@ Known gaps worth closing early:
 and refuses to run with `DEBUG=False`. Every seeded account uses `booksal-dev-2026`.
 
 Per-feature data is documented in `claude-cowork/data/`, one file per feature
-(`F01`, `F02`, `F03`, `F05`). Add a new one each time.
+(`F01`, `F02`, `F03`, `F05`, `F07`). Add a new one each time.
 
 ## Venue and booking reference
 
@@ -194,6 +197,28 @@ Rate and booking value are snapshotted on every entry, so renegotiating a rate n
 rewrites history. Cancelling writes a reversing entry rather than deleting the charge.
 Creating a settlement claims every uninvoiced entry in its period; voiding releases them.
 
+## Notifications
+
+```
+POST /api/auth/otp/request/               phone, public, 5/hour
+POST /api/auth/otp/verify/                phone, code -> sets phone_verified
+GET  /api/platform/templates/             message wording, editable
+GET  /api/platform/notifications/         delivery log, ?status= &event= &venue= &phone=
+POST /api/platform/notifications/{id}/resend/
+```
+
+`SMS_BACKEND` picks the provider: console in dev (logs, sends nothing), locmem in tests,
+Sparrow SMS in Nepal. Nothing outside `apps/notifications/backends/` knows how sending works.
+
+Confirmations send immediately; reminders are stored with a `scheduled_for` and swept by
+Celery beat every two minutes, so a booking weeks out stays inspectable and cancellable.
+Cancelling a booking cancels its pending reminder.
+
+Per venue: `notifications_enabled`, `reminder_hours` (0 disables), `notify_staff_on_booking`.
+
+Development needs no Redis: `CELERY_EAGER` defaults to True and sends run inline. For real:
+`celery -A config worker` plus `celery -A config beat`, and set `CELERY_EAGER=False`.
+
 ## Auth reference
 
 ```
@@ -231,7 +256,8 @@ cd frontend && npm install && npm run dev     # :3000
 
 Sign in at :5174 as `9801000001` / `booksal-dev-2026`. There is no `/admin/`.
 
-Tests: `cd backend && python manage.py test` (233 passing).
+Tests: `cd backend && python manage.py test --parallel 4` (267 passing; use `--parallel`,
+the serial run is slow now).
 
 ## Changelog
 

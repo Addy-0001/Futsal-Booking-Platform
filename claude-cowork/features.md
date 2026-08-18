@@ -158,3 +158,56 @@ per entry, so renegotiating never rewrites what a venue already owed.
 
 ## F06 - Regular Booking Model
 In Some futsals in Nepal, there are regular bookings. For example, I have a regular booking each wednesday on the time - 7pm to 8pm. I would like to implement this system on the platform as well. Let's implement this such that players can make a request to the futsal and the futsal can approve / reject this request. 
+
+## F07 — Automated Notifications & Reminders [x] DONE 2026-08-17
+SMS or push alerts for booking confirmations, pre-game reminders, cancellation notices, and approval statuses for regular booking requests.
+
+**Decisions:** Pluggable SMS backend (console in dev, Sparrow SMS for Nepal), chosen by an
+env var. Channel-agnostic core, SMS the only channel for now since there is no mobile app.
+Celery plus Redis for scheduling. Phone verification (OTP) finished in the same pass, since
+F01 deferred it waiting on exactly this delivery layer.
+
+**Note on scope:** the brief mentions "approval statuses for regular booking requests",
+which is F06 and does not exist yet. The event names are defined and templates seeded so
+F06 only has to call `notify()`; nothing emits them today.
+
+| Surface | Status | What shipped |
+|---|---|---|
+| backend | `[x]` | Pluggable SMS backends (console/locmem/Sparrow), editable templates, notification ledger with delivery status, Celery worker plus a two-minute sweeper for scheduled reminders, hooks on booking/cancel/payment, OTP request and verify, 34 tests |
+| superadmin | `[x]` | Messaging screen: delivery log with filters and resend, template editor with placeholder chips, per-venue notification settings on the venue page |
+| admin | `[-]` | Venue notification settings are managed from the platform panel |
+| frontend | `[x]` | Verification step after signup, standalone verify page, resend, and a skip that does not block using the site |
+
+**Reminders are stored, not queued.** Each has a `scheduled_for` and is swept by beat every
+two minutes. A booking two weeks out would otherwise sit in a broker queue where it cannot
+be inspected, edited or cancelled.
+
+**Cancelling a booking cancels its pending reminder.** A reminder for a game that is not
+happening is worse than no reminder.
+
+**Deferred:** push notifications (no mobile app yet), and the three `regular.*` events,
+whose templates ship but which only F06 will emit.
+
+## F08 — Tournament and League Management 
+A module for venues to schedule and manage local tournaments, including bracket generation, team registrations, and entry fee tracking.
+
+## F09 — Player Matchmaking (Free Agent Board): 
+A system allowing incomplete teams to broadcast that they need extra players, or solo players to find and join open games.
+
+## F10 — Equipment Rental and Add-ons
+An extension of the booking/pricing flow that lets players reserve bibs, futsal boots, or pre-order water and beverages.
+
+## F11 — Waitlist System
+A queue for popular time slots that automatically notifies interested players if an existing booking is canceled.
+
+## F12 — Venue Reviews and Ratings 
+A post-game prompt for players to rate the court quality, lighting, and amenities to help drive platform discovery.
+
+## F13 — Venue Analytics Dashboard
+Visual reporting for venue owners to track peak booking times, historical revenue trends, and identify their most loyal players.
+
+## F14 — Split Payment Calculator
+Since players often pool money at the venue, a quick POS calculator for venue staff to split the final bill evenly among players or handle "loser pays" dynamics.
+
+## F15 — Blacklisting and Player Penalties
+A system for venues to flag or temporarily ban phone numbers that frequently no-show or damage property.

@@ -104,6 +104,34 @@ function open(kind, row) {
   if (kind === 'staff' && !people.value.length) loadPeople()
 }
 
+const notifySettings = ref(null)
+
+function openNotifySettings() {
+  notifySettings.value = {
+    notifications_enabled: venue.value.notifications_enabled,
+    reminder_hours: venue.value.reminder_hours,
+    notify_staff_on_booking: venue.value.notify_staff_on_booking,
+  }
+  formError.value = ''
+}
+
+async function saveNotifySettings() {
+  saving.value = true
+  formError.value = ''
+  try {
+    await api(`/platform/venues-manage/${venueId.value}/`, {
+      method: 'PATCH',
+      body: notifySettings.value,
+    })
+    notifySettings.value = null
+    await load()
+  } catch (e) {
+    formError.value = e.message
+  } finally {
+    saving.value = false
+  }
+}
+
 async function loadPeople() {
   people.value = await api('/platform/users/')
 }
@@ -404,7 +432,30 @@ const missingDays = computed(() =>
 
       <!-- Settings -->
       <template v-else>
+        <div class="ops-bar">
+          <p class="ops-sub grow">
+            Notification settings take effect on the next booking.
+          </p>
+          <AppButton @click="openNotifySettings()">Edit notifications</AppButton>
+        </div>
         <dl class="settings">
+          <div>
+            <dt>Notifications</dt>
+            <dd>{{ venue.notifications_enabled ? 'On' : 'Off' }}</dd>
+          </div>
+          <div>
+            <dt>Reminder</dt>
+            <dd>
+              <template v-if="venue.reminder_hours">
+                {{ venue.reminder_hours }}h before
+              </template>
+              <template v-else>None</template>
+            </dd>
+          </div>
+          <div>
+            <dt>Tell staff</dt>
+            <dd>{{ venue.notify_staff_on_booking ? 'Yes' : 'No' }}</dd>
+          </div>
           <div>
             <dt>Advance policy</dt>
             <dd>
@@ -433,6 +484,33 @@ const missingDays = computed(() =>
         </p>
       </template>
     </template>
+
+    <AppDialog
+      :open="!!notifySettings"
+      title="Notification settings"
+      @update:open="(v) => !v && (notifySettings = null)"
+    >
+      <form v-if="notifySettings" novalidate @submit.prevent="saveNotifySettings">
+        <label class="check">
+          <input v-model="notifySettings.notifications_enabled" type="checkbox" />
+          <span>Send texts to this venue's players</span>
+        </label>
+        <AppField
+          v-model.number="notifySettings.reminder_hours"
+          label="Reminder"
+          type="number"
+          min="0"
+          max="72"
+          hint="Hours before kickoff. 0 sends no reminder."
+        />
+        <label class="check">
+          <input v-model="notifySettings.notify_staff_on_booking" type="checkbox" />
+          <span>Text staff when a booking comes in</span>
+        </label>
+        <p v-if="formError" class="ops-alert" role="alert">{{ formError }}</p>
+        <AppButton type="submit" :loading="saving">Save</AppButton>
+      </form>
+    </AppDialog>
 
     <AppDialog
       :open="!!editing"

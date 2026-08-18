@@ -23,6 +23,8 @@ from apps.billing.services import record_booking_commission
 from apps.bookings.models import BlockedSlot, Booking, Source
 from apps.bookings.models import Status as BookingStatus
 from apps.bookings.services import create_booking
+from apps.notifications.models import Template
+from apps.notifications.services import ensure_templates
 from apps.pricing.models import AppliesOn, Holiday, PriceRule, RuleKind
 from apps.pricing.payments import Method, Payment
 from apps.pricing.services import advance_due, quote
@@ -439,7 +441,41 @@ def seed_f05(out):
     )
 
 
-FEATURES = {"f01": seed_f01, "f02": seed_f02, "f03": seed_f03, "f05": seed_f05}
+def seed_f07(out):
+    """Message templates and per-venue notification settings."""
+    created = ensure_templates()
+
+    # Bhaktapur reminds early and tells its staff; Prime is quieter; Dhanyentari
+    # has notifications off entirely, so the "disabled" path is visible too.
+    settings_by_slug = {
+        "bhaktapur-futsal": {
+            "notifications_enabled": True,
+            "reminder_hours": 4,
+            "notify_staff_on_booking": True,
+        },
+        "prime-futsal": {
+            "notifications_enabled": True,
+            "reminder_hours": 2,
+            "notify_staff_on_booking": False,
+        },
+        "dhanyentari-futsal": {"notifications_enabled": False, "reminder_hours": 3},
+    }
+    for slug, fields in settings_by_slug.items():
+        Venue.objects.filter(slug=slug).update(**fields)
+
+    out(
+        f"F07: {Template.objects.count()} templates ({created} new), "
+        f"notification settings on {len(settings_by_slug)} venues"
+    )
+
+
+FEATURES = {
+    "f01": seed_f01,
+    "f02": seed_f02,
+    "f03": seed_f03,
+    "f05": seed_f05,
+    "f07": seed_f07,
+}
 
 
 class Command(BaseCommand):
@@ -476,6 +512,10 @@ class Command(BaseCommand):
             Venue.objects.all().delete()
             User.objects.all().delete()
             self.stdout.write(self.style.WARNING("Wiped seeded data."))
+
+        # Templates first: any feature that creates a booking will try to send a
+        # confirmation, and without a template that send is silently skipped.
+        ensure_templates()
 
         for key in chosen:
             FEATURES[key](lambda m: self.stdout.write(self.style.SUCCESS(m)))

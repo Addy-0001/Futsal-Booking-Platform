@@ -53,6 +53,7 @@ INSTALLED_APPS = [
     'apps.pricing',
     'apps.platformops',
     'apps.billing',
+    'apps.notifications',
 ]
 
 AUTH_USER_MODEL = 'accounts.User'
@@ -149,7 +150,8 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
     "DEFAULT_THROTTLE_CLASSES": ("rest_framework.throttling.AnonRateThrottle",),
     # Credential endpoints are the brute-force surface. Everything else is generous.
-    "DEFAULT_THROTTLE_RATES": {"anon": "120/hour", "login": "10/min"},
+    # OTP is the tightest: every send costs money.
+    "DEFAULT_THROTTLE_RATES": {"anon": "120/hour", "login": "10/min", "otp": "5/hour"},
 }
 
 SIMPLE_JWT = {
@@ -158,6 +160,34 @@ SIMPLE_JWT = {
     "ROTATE_REFRESH_TOKENS": True,
     "BLACKLIST_AFTER_ROTATION": True,
     "UPDATE_LAST_LOGIN": True,
+}
+
+# Notifications ------------------------------------------------------------
+
+# Swap provider with one setting. Console logs instead of sending, which is what
+# development and tests should do.
+SMS_BACKEND = os.getenv(
+    "SMS_BACKEND", "apps.notifications.backends.console.ConsoleBackend"
+)
+SPARROW_TOKEN = os.getenv("SPARROW_TOKEN", "")
+SPARROW_FROM = os.getenv("SPARROW_FROM", "Booksal")
+
+CELERY_BROKER_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+CELERY_RESULT_BACKEND = None
+CELERY_TASK_SERIALIZER = "json"
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TIMEZONE = TIME_ZONE
+# Without a broker running, every send would raise inside a request. Eager mode
+# keeps development and tests working with no Redis.
+CELERY_TASK_ALWAYS_EAGER = os.getenv("CELERY_EAGER", "True") == "True"
+CELERY_TASK_EAGER_PROPAGATES = False
+
+CELERY_BEAT_SCHEDULE = {
+    "send-due-notifications": {
+        "task": "notifications.sweep",
+        # Reminders are hours out, so a two-minute sweep is plenty precise.
+        "schedule": 120.0,
+    },
 }
 
 # Default commission for a new venue. Existing venues carry their negotiated rate.

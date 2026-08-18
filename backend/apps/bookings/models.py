@@ -99,6 +99,11 @@ class Booking(TimeRange):
 
         reverse_booking_commission(self)
 
+        # Tell them, and drop the reminder for a game that is not happening.
+        from apps.notifications.services import notify_booking_cancelled
+
+        notify_booking_cancelled(self)
+
     @property
     def amount_paid(self):
         return self.payments.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")

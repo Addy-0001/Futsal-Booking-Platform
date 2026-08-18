@@ -147,6 +147,12 @@ def create_booking(court, start, end, *, user=None, created_by=None, allow_past=
 
     record_booking_commission(booking)
 
+    # Confirmation now, reminder scheduled before kickoff. Queued inside the
+    # transaction, sent by a worker, so a slow gateway never blocks a booking.
+    from apps.notifications.services import notify_booking_confirmed
+
+    notify_booking_confirmed(booking)
+
     return booking
 
 

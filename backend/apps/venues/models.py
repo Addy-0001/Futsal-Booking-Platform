@@ -69,6 +69,14 @@ class Venue(models.Model):
         help_text="Percent of an online booking's price owed to the platform.",
     )
 
+    # Notifications. Off means this venue's players get no texts at all, which
+    # a venue might want while it is still setting up.
+    notifications_enabled = models.BooleanField(default=True)
+    reminder_hours = models.PositiveSmallIntegerField(
+        default=3, help_text="Hours before kickoff to text a reminder. 0 disables it."
+    )
+    notify_staff_on_booking = models.BooleanField(default=False)
+
     class Meta:
         ordering = ("name",)
 

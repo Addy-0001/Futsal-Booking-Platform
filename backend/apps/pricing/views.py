@@ -109,7 +109,11 @@ class PaymentViewSet(viewsets.ModelViewSet):
             from rest_framework.exceptions import ValidationError
 
             raise ValidationError({"booking": "That booking belongs to a different venue."})
-        serializer.save(recorded_by=self.request.user)
+        payment = serializer.save(recorded_by=self.request.user)
+
+        from apps.notifications.services import notify_payment_received
+
+        notify_payment_received(payment)
 
 
 class TakingsView(APIView):

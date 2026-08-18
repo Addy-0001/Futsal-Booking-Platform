@@ -7,11 +7,20 @@ useSeoMeta({
 })
 
 const { register } = useAuth()
+const api = useApi()
 
 const form = reactive({ full_name: '', phone: '', email: '', password: '' })
 const loading = ref(false)
 const error = ref('')
 const fieldErrors = ref({})
+
+// Verification is offered after the account exists, not before it. Blocking
+// signup on an SMS that might not arrive would cost real players.
+const created = ref(false)
+const code = ref('')
+const verifying = ref(false)
+const verifyError = ref('')
+const resent = ref(false)
 
 async function submit() {
   loading.value = true
@@ -19,7 +28,17 @@ async function submit() {
   fieldErrors.value = {}
   try {
     await register({ ...form, email: form.email || undefined })
-    await navigateTo('/account')
+    created.value = true
+    // Fire off a code. A failure here is not fatal: they are already signed in.
+    try {
+      await api('/auth/otp/request/', {
+        method: 'POST',
+        body: { phone: form.phone },
+        auth: false,
+      })
+    } catch {
+      verifyError.value = 'We could not send a code just now. You can verify later.'
+    }
   } catch (e) {
     fieldErrors.value = e.fields || {}
     error.value = e.fields?.non_field_errors?.[0] || e.message
@@ -27,11 +46,73 @@ async function submit() {
     loading.value = false
   }
 }
+
+async function verify() {
+  verifying.value = true
+  verifyError.value = ''
+  try {
+    await api('/auth/otp/verify/', {
+      method: 'POST',
+      body: { phone: form.phone, code: code.value },
+      auth: false,
+    })
+    await navigateTo('/account')
+  } catch (e) {
+    verifyError.value = e.fields?.code?.[0] || e.message
+  } finally {
+    verifying.value = false
+  }
+}
+
+async function resend() {
+  verifyError.value = ''
+  resent.value = false
+  try {
+    await api('/auth/otp/request/', {
+      method: 'POST',
+      body: { phone: form.phone },
+      auth: false,
+    })
+    resent.value = true
+  } catch (e) {
+    verifyError.value = e.message
+  }
+}
 </script>
 
 <template>
   <main>
     <div class="panel">
+      <template v-if="created">
+        <h1>Check your phone</h1>
+        <p class="sub">
+          We sent a code to <span class="mono">{{ form.phone }}</span>. Entering it
+          confirms the number we text your bookings to.
+        </p>
+
+        <form novalidate @submit.prevent="verify">
+          <AppField
+            v-model="code"
+            label="Six digit code"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            maxlength="6"
+            :error="verifyError"
+            required
+          />
+          <p v-if="resent" class="ok" role="status">Sent again.</p>
+          <AppButton type="submit" :loading="verifying">Verify my number</AppButton>
+        </form>
+
+        <p class="alt">
+          Did not get it?
+          <button type="button" class="link" @click="resend">Send it again</button>
+          &middot;
+          <NuxtLink to="/account">Skip for now</NuxtLink>
+        </p>
+      </template>
+
+      <template v-else>
       <h1>Create your account</h1>
       <p class="sub">One account for every venue on Booksal.</p>
 
@@ -78,6 +159,7 @@ async function submit() {
       <p class="alt">
         Already have an account? <NuxtLink to="/login">Sign in</NuxtLink>
       </p>
+      </template>
     </div>
   </main>
 </template>
@@ -129,5 +211,25 @@ form :deep(.btn) {
   margin-top: 22px;
   font-size: 14px;
   color: var(--ink-2);
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.ok {
+  margin: 0;
+  padding: 9px 12px;
+  font-size: 13.5px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  border-radius: var(--r-sm);
 }
 </style>

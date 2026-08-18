@@ -191,6 +191,9 @@ class PlatformVenueWriteSerializer(serializers.ModelSerializer):
             "advance_type",
             "advance_value",
             "commission_percent",
+            "notifications_enabled",
+            "reminder_hours",
+            "notify_staff_on_booking",
         )
         extra_kwargs = {"slug": {"required": False}}
 

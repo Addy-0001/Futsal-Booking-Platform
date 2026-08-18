@@ -49,6 +49,12 @@ const router = createRouter({
       meta: { nav: 'Support' },
     },
     {
+      path: '/messaging',
+      name: 'messaging',
+      component: () => import('@/views/MessagingView.vue'),
+      meta: { nav: 'Messaging' },
+    },
+    {
       path: '/activity',
       name: 'activity',
       component: () => import('@/views/AuditView.vue'),
