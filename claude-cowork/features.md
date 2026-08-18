@@ -135,3 +135,26 @@ Saved views were dropped as speculative: the filters are already in the URL, so 
 browser bookmark does the same job with no code.
 
 **Definition of done:** nothing on this platform is manageable only through Django admin.
+
+
+## F05 - Futsal Revenue and Platform Revenue Calculation [x] DONE 2026-08-17
+The system should automatically calculate how much the venue has to pay the platform. If an order is placed by the venue admin / from the venue admin panel, we will not be taking any commission on the booking. However, if the order is placed from any user / ip that is not from the futsal admin, we will be adding that to their payable. The commission rates should be adjustable, Meaning, each futsal should be able to pay more or less depending on their negotiations. 
+
+**Decisions:** `Booking.source` decides commissionability, because it is set by which
+API the booking came through rather than by anything a caller asserts. Rate is a
+per-venue percentage, snapshotted on every entry. Cancellation writes a reversing entry.
+
+| Surface | Status | What shipped |
+|---|---|---|
+| backend | `[x]` | `CommissionEntry` ledger, `Settlement` invoices, per-venue negotiated rate, automatic charge on booking and reversal on cancel, payables, platform summary, rate preview, venue statement, 33 tests |
+| superadmin | `[x]` | Billing screen: online-vs-counter split, per-venue payables, rate editing with a 30-day what-if preview, invoice / issue / mark paid / void |
+| admin | `[x]` | Platform fees screen for venue owners: their rate, what they owe, and the bookings behind it. Gated on `payout.view`, so managers cannot see it |
+| frontend | `[-]` | Players never see commission |
+
+**The rule:** online bookings are charged, counter bookings are not. Rates are snapshotted
+per entry, so renegotiating never rewrites what a venue already owed.
+
+**Deferred:** no automatic invoicing schedule, and nothing chases an overdue settlement.
+
+## F06 - Regular Booking Model
+In Some futsals in Nepal, there are regular bookings. For example, I have a regular booking each wednesday on the time - 7pm to 8pm. I would like to implement this system on the platform as well. Let's implement this such that players can make a request to the futsal and the futsal can approve / reject this request. 

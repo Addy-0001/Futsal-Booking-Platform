@@ -416,6 +416,10 @@ const missingDays = computed(() =>
             </dd>
           </div>
           <div>
+            <dt>Commission</dt>
+            <dd class="mono">{{ venue.commission_percent }}%</dd>
+          </div>
+          <div>
             <dt>Slug</dt>
             <dd class="mono">{{ venue.slug }}</dd>
           </div>

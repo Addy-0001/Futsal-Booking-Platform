@@ -18,7 +18,10 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.accounts.models import Membership, PlatformRole, User, VenueRole
+from apps.billing.models import CommissionEntry, Settlement
+from apps.billing.services import record_booking_commission
 from apps.bookings.models import BlockedSlot, Booking, Source
+from apps.bookings.models import Status as BookingStatus
 from apps.bookings.services import create_booking
 from apps.pricing.models import AppliesOn, Holiday, PriceRule, RuleKind
 from apps.pricing.payments import Method, Payment
@@ -387,7 +390,56 @@ def seed_f03(out):
     )
 
 
-FEATURES = {"f01": seed_f01, "f02": seed_f02, "f03": seed_f03}
+def seed_f05(out):
+    """Negotiated commission rates, and a settled invoice to show the cycle."""
+    rates = {
+        # Busiest venue, so it negotiated the best rate.
+        "dhanyentari-futsal": Decimal("7.50"),
+        "prime-futsal": Decimal("12.00"),
+        "bhaktapur-futsal": Decimal("10.00"),
+    }
+    for slug, rate in rates.items():
+        Venue.objects.filter(slug=slug).update(commission_percent=rate)
+
+    # F02 created its bookings before commission existed. Backfill so the
+    # ledger matches the bookings that are actually in the database.
+    backfilled = 0
+    for booking in Booking.objects.select_related("court__venue").exclude(
+        status=BookingStatus.CANCELLED
+    ):
+        if record_booking_commission(booking):
+            backfilled += 1
+
+    if Settlement.objects.exists():
+        out(f"F05: rates set, {CommissionEntry.objects.count()} ledger entries (existing)")
+        return
+
+    # One venue is invoiced and paid, so the panel shows a finished cycle rather
+    # than every venue sitting in the same state.
+    prime = Venue.objects.get(slug="prime-futsal")
+    today = timezone.localtime(timezone.now()).date()
+    settlement = Settlement.objects.create(
+        venue=prime,
+        period_start=today - timedelta(days=30),
+        period_end=today,
+        reference="NIC-4471",
+    )
+    CommissionEntry.objects.filter(venue=prime, settlement__isnull=True).update(
+        settlement=settlement
+    )
+    settlement.recalculate()
+    if settlement.total > 0:
+        settlement.mark_paid("NIC-4471")
+    else:
+        settlement.delete()
+
+    out(
+        f"F05: rates 7.5-12%, {backfilled} commission entries, "
+        f"{Settlement.objects.count()} settlement"
+    )
+
+
+FEATURES = {"f01": seed_f01, "f02": seed_f02, "f03": seed_f03, "f05": seed_f05}
 
 
 class Command(BaseCommand):
@@ -412,6 +464,8 @@ class Command(BaseCommand):
             raise CommandError(f"Unknown feature(s): {', '.join(sorted(unknown))}")
 
         if opts["fresh"]:
+            Settlement.objects.all().delete()
+            CommissionEntry.objects.all().delete()
             Payment.objects.all().delete()
             PriceRule.objects.all().delete()
             Holiday.objects.all().delete()

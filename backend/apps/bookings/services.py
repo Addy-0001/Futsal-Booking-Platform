@@ -130,7 +130,7 @@ def create_booking(court, start, end, *, user=None, created_by=None, allow_past=
 
     priced = quote(court, start, end)
 
-    return Booking.objects.create(
+    booking = Booking.objects.create(
         court=court,
         start_at=start,
         end_at=end,
@@ -141,6 +141,13 @@ def create_booking(court, start, end, *, user=None, created_by=None, allow_past=
         advance_due=advance_due(court.venue, priced["amount"]),
         **extra,
     )
+
+    # Platform commission, if this booking was not taken at the venue's counter.
+    from apps.billing.services import record_booking_commission
+
+    record_booking_commission(booking)
+
+    return booking
 
 
 def day_slots(court, local_date):

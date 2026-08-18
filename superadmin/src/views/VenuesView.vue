@@ -46,7 +46,15 @@ function edit(venue) {
   fieldErrors.value = {}
   editing.value = venue
     ? { ...venue }
-    : { id: null, name: '', city: '', address: '', phone: '', description: '' }
+    : {
+        id: null,
+        name: '',
+        city: '',
+        address: '',
+        phone: '',
+        description: '',
+        commission_percent: '10',
+      }
 }
 
 async function save() {
@@ -60,6 +68,7 @@ async function save() {
     address: v.address,
     phone: v.phone,
     description: v.description,
+    commission_percent: v.commission_percent,
   }
   try {
     await api(v.id ? `/platform/venues-manage/${v.id}/` : '/platform/venues-manage/', {
@@ -214,6 +223,16 @@ onMounted(load)
         <AppField v-model="editing.address" label="Address" />
         <AppField v-model="editing.phone" label="Phone" type="tel" />
         <AppField v-model="editing.description" label="Description" />
+        <AppField
+          v-model="editing.commission_percent"
+          label="Commission rate"
+          type="number"
+          min="0"
+          max="100"
+          step="0.5"
+          hint="Percent of an online booking. Counter bookings are never charged."
+          :error="fieldErrors.commission_percent?.[0] || ''"
+        />
 
         <p v-if="formError" class="ops-alert" role="alert">{{ formError }}</p>
         <AppButton type="submit" :loading="saving">Save venue</AppButton>

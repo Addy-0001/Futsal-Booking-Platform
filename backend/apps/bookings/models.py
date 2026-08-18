@@ -93,6 +93,12 @@ class Booking(TimeRange):
         self.cancelled_at = timezone.now()
         self.save(update_fields=["status", "cancelled_at"])
 
+        # A cancelled booking earned the platform nothing, so credit the
+        # commission back. Every cancel path routes through here.
+        from apps.billing.services import reverse_booking_commission
+
+        reverse_booking_commission(self)
+
     @property
     def amount_paid(self):
         return self.payments.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")

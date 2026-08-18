@@ -55,6 +55,12 @@ const router = createRouter({
       meta: { nav: 'Activity' },
     },
     {
+      path: '/billing',
+      name: 'billing',
+      component: () => import('@/views/BillingView.vue'),
+      meta: { nav: 'Billing', adminOnly: true },
+    },
+    {
       path: '/revenue',
       name: 'revenue',
       component: () => import('@/views/RevenueView.vue'),

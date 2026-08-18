@@ -190,6 +190,7 @@ class PlatformVenueWriteSerializer(serializers.ModelSerializer):
             "is_active",
             "advance_type",
             "advance_value",
+            "commission_percent",
         )
         extra_kwargs = {"slug": {"required": False}}
 

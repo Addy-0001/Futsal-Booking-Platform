@@ -10,4 +10,5 @@ urlpatterns = [
     path("api/auth/", include("apps.accounts.urls")),
     path("api/", include("apps.venues.urls")),
     path("api/", include("apps.platformops.urls")),
+    path("api/", include("apps.billing.urls")),
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

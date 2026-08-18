@@ -1,4 +1,7 @@
+from decimal import Decimal
+
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils.text import slugify
 
@@ -54,6 +57,17 @@ class Venue(models.Model):
     ]
     advance_type = models.CharField(max_length=8, choices=ADVANCE_TYPES, default="none")
     advance_value = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+
+    # What the platform charges on bookings it sends this venue. Negotiated per
+    # venue, so a busy venue can argue its rate down and a new one can be given
+    # a discount. Bookings taken at the venue's own counter are never charged.
+    commission_percent = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=Decimal("10.00"),
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
+        help_text="Percent of an online booking's price owed to the platform.",
+    )
 
     class Meta:
         ordering = ("name",)

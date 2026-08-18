@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     'apps.bookings',
     'apps.pricing',
     'apps.platformops',
+    'apps.billing',
 ]
 
 AUTH_USER_MODEL = 'accounts.User'
@@ -158,6 +159,9 @@ SIMPLE_JWT = {
     "BLACKLIST_AFTER_ROTATION": True,
     "UPDATE_LAST_LOGIN": True,
 }
+
+# Default commission for a new venue. Existing venues carry their negotiated rate.
+PLATFORM_COMMISSION_PERCENT = float(os.getenv("PLATFORM_COMMISSION_PERCENT", "10"))
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"

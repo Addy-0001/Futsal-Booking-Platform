@@ -42,7 +42,7 @@ Practically, for every feature from here on:
 
 ## Status
 
-**Phase:** F04 complete. The superadmin panel now covers every model. Awaiting F05.
+**Phase:** F05 complete. Awaiting F06.
 
 ### Done
 
@@ -54,6 +54,8 @@ Practically, for every feature from here on:
 - [x] **F04 Superadmin as the only admin surface** — audit log, impersonation, tickets,
       venue lifecycle, a bespoke screen for every model, refunds, bulk actions and
       global search. **Django admin removed entirely.**
+- [x] **F05 Commission and settlements** — per-venue negotiated rates, automatic ledger,
+      invoices, venue-facing statement
 - [x] Seed data per feature: `manage.py seed`, documented in `claude-cowork/data/`
 
 ### Not done
@@ -65,7 +67,7 @@ Practically, for every feature from here on:
 
 ### Next step
 
-Waiting on F05 in `features.md`.
+Waiting on F06 in `features.md`.
 
 Known gaps worth closing early:
 
@@ -84,7 +86,7 @@ Known gaps worth closing early:
 and refuses to run with `DEBUG=False`. Every seeded account uses `booksal-dev-2026`.
 
 Per-feature data is documented in `claude-cowork/data/`, one file per feature
-(`F01-seed-data.md`, `F02-seed-data.md`, `F03-seed-data.md`). Add a new one each time.
+(`F01`, `F02`, `F03`, `F05`). Add a new one each time.
 
 ## Venue and booking reference
 
@@ -171,6 +173,27 @@ and not the operator's: an impersonated session gets 403 on `/api/platform/*`. A
 taken while impersonating record `actor` as the venue user and `on_behalf_of` as the
 operator, so the trail always names who really did it.
 
+## Commission and settlements
+
+```
+GET  /api/platform/payables/              what each venue owes
+GET  /api/platform/commission-summary/    online vs counter split, ?from= &to=
+GET  /api/platform/commission/            the ledger, ?venue= &unsettled= &reason=
+POST /api/platform/commission/            manual adjustment only
+GET  /api/platform/settlements/           invoices, ?venue= &status=
+POST /api/platform/settlements/{id}/issue|mark-paid|void/
+GET  /api/platform/venues/{id}/commission-preview/?rate=
+GET  /api/admin/venues/{id}/statement/    payout.view, the venue's own view
+```
+
+**Commission is charged on `source=online` only.** A booking taken through the venue
+admin panel is always `counter` and is never charged. That field is set by which API
+the booking came through, so a venue cannot assert its way out of a fee.
+
+Rate and booking value are snapshotted on every entry, so renegotiating a rate never
+rewrites history. Cancelling writes a reversing entry rather than deleting the charge.
+Creating a settlement claims every uninvoiced entry in its period; voiding releases them.
+
 ## Auth reference
 
 ```
@@ -208,7 +231,7 @@ cd frontend && npm install && npm run dev     # :3000
 
 Sign in at :5174 as `9801000001` / `booksal-dev-2026`. There is no `/admin/`.
 
-Tests: `cd backend && python manage.py test` (200 passing).
+Tests: `cd backend && python manage.py test` (233 passing).
 
 ## Changelog
 
