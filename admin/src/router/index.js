@@ -25,6 +25,12 @@ const router = createRouter({
       meta: { nav: 'Takings', permission: 'payment.record' },
     },
     {
+      path: '/conduct',
+      name: 'conduct',
+      component: () => import('@/views/ConductView.vue'),
+      meta: { nav: 'Problem numbers', permission: 'conduct.manage' },
+    },
+    {
       path: '/analytics',
       name: 'analytics',
       component: () => import('@/views/AnalyticsView.vue'),

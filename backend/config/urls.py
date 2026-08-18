@@ -19,4 +19,5 @@ urlpatterns = [
     path("api/", include("apps.waitlist.urls")),
     path("api/", include("apps.reviews.urls")),
     path("api/", include("apps.analytics.urls")),
+    path("api/", include("apps.conduct.urls")),
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

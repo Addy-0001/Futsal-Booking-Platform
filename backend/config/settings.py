@@ -61,6 +61,7 @@ INSTALLED_APPS = [
     'apps.waitlist',
     'apps.reviews',
     'apps.analytics',
+    'apps.conduct',
 ]
 
 AUTH_USER_MODEL = 'accounts.User'

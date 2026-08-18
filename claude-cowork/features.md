@@ -486,5 +486,35 @@ counter would then have to work out who had already paid.
 **Deferred:** saving a split for later, per-player balances across games, and splitting by
 percentage rather than amount.
 
-## F15 — Blacklisting and Player Penalties
+## F15 — Blacklisting and Player Penalties [x] DONE 2026-08-19
 A system for venues to flag or temporarily ban phone numbers that frequently no-show or damage property.
+
+**Decisions:**
+- **Keyed on the phone number, not the account.** A no-show who opens a new account is the
+  same person, and walk-in bookings have a number but no account at all.
+- **A venue's ban applies at that venue only.** One venue's dispute is not grounds for
+  locking somebody out of every pitch in the valley. Only an operator can ban platform-wide,
+  and it is audited.
+- **A flag never blocks**, it is a note staff see. A ban refuses the booking.
+- **Bans ask for an end date.** A permanent ban should be a decision, not what happens when
+  a field is left blank.
+- **Enforced inside `create_booking`**, so the counter, the public site and the seed all
+  behave identically — there is no path around it.
+- **New permission `conduct.manage`** for owners and managers. Staff cannot ban anyone but
+  can check a number before a walk-in, under `booking.create`.
+
+| Surface | Status | What shipped |
+|---|---|---|
+| backend | `[x]` | ConductRecord with flag/ban, venue and platform scope, expiry and lifting, enforcement in the booking path, no-show tallies, number check for the counter, 32 tests |
+| admin | `[x]` | Problem numbers screen led by *Kept not turning up* with evidence and a pre-filled Flag button; in-force list showing which records the venue may lift |
+| superadmin | `[x]` | Every record, scope filter, platform-wide bans, lifting, all audited |
+| frontend | `[-]` | A banned number is simply refused at booking; nothing is exposed to players |
+
+**A venue can see a platform-wide record but cannot lift it** — it should know why a number
+is blocked, and the API says to contact support.
+
+**Evidence, not memory.** The screen leads with numbers that have three or more no-shows at
+that venue, so flagging starts from the record rather than from recall.
+
+**Deferred:** automatic bans on a no-show threshold, appeals, and a player-facing view of
+their own standing.

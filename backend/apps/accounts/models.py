@@ -21,6 +21,7 @@ class Perm(models.TextChoices):
     PRICING_MANAGE = "pricing.manage", "Set prices and holidays"
     TOURNAMENT_MANAGE = "tournament.manage", "Run tournaments"
     REGULAR_MANAGE = "regular.manage", "Approve and end regular bookings"
+    CONDUCT_MANAGE = "conduct.manage", "Flag and ban phone numbers"
 
 
 class VenueRole(models.TextChoices):

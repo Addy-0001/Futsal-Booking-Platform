@@ -237,11 +237,15 @@ class DaySlotTests(TestCase):
         self.assertEqual(day_slots(self.a, self.day), [])
 
     def test_past_slots_marked_not_available(self):
-        today = timezone.localtime(timezone.now()).date()
+        # Yesterday, not today: "some of today's slots have ended" is false when
+        # the suite runs just after midnight, which made this fail at 00:05.
+        yesterday = timezone.localtime(timezone.now()).date() - timedelta(days=1)
         OpeningHours.objects.update(opens_at=time(0), closes_at=time(23))
-        slots = day_slots(self.a, today)
-        self.assertTrue(any(s["reason"] == "past" for s in slots))
-        self.assertTrue(all(not s["is_available"] for s in slots if s["reason"] == "past"))
+        slots = day_slots(self.a, yesterday)
+
+        self.assertTrue(slots)
+        self.assertTrue(all(s["reason"] == "past" for s in slots))
+        self.assertTrue(all(not s["is_available"] for s in slots))
 
 
 class CancelledBookingTests(TestCase):

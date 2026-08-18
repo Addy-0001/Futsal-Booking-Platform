@@ -42,7 +42,7 @@ Practically, for every feature from here on:
 
 ## Status
 
-**Phase:** F14 complete. F15 is the last one named.
+**Phase:** F01-F15 all complete. The written backlog is finished.
 
 ### Done
 
@@ -74,6 +74,8 @@ Practically, for every feature from here on:
       computed at read time
 - [x] **F14 Split payments** — counter tool splitting a bill into several payment rows,
       exact-sum rounding
+- [x] **F15 Blacklisting** — flags and bans on a phone number, venue-scoped by default,
+      enforced in the booking path
 - [x] Seed data per feature: `manage.py seed`, documented in `claude-cowork/data/`
 
 ### Not done
@@ -84,7 +86,9 @@ Practically, for every feature from here on:
 
 ### Next step
 
-Everything through F14 is built. **F15 Blacklisting is the last named feature.**
+**Every feature in `features.md` is built.** Write a new one and it gets picked up next.
+
+The gaps below are now the most valuable work left, roughly in order:
 
 Known gaps worth closing early:
 
@@ -103,7 +107,7 @@ Known gaps worth closing early:
 and refuses to run with `DEBUG=False`. Every seeded account uses `booksal-dev-2026`.
 
 Per-feature data is documented in `claude-cowork/data/`, one file per feature
-(`F01`, `F02`, `F03`, `F05`, `F06`, `F07`, `F08`, `F09`, `F10`, `F11`, `F12`, `F13`, `F14`). Add a new one each time.
+(`F01`, `F02`, `F03`, `F05`, `F06`, `F07`, `F08`, `F09`, `F10`, `F11`, `F12`, `F13`, `F14`, `F15`). Add a new one each time.
 
 ## Venue and booking reference
 
@@ -254,6 +258,30 @@ offer it.
 
 Whether a match may be drawn is decided per match by `Match.is_knockout`: a group match
 may, a bracket tie may not.
+
+## Conduct: flags and bans
+
+```
+GET  /api/admin/venues/{id}/conduct/              conduct.manage; own + platform records
+POST /api/admin/venues/{id}/conduct/              venue is forced from the URL
+POST /api/admin/venues/{id}/conduct/{id}/lift/    own records only
+GET  /api/admin/venues/{id}/conduct/no-shows/     numbers with 3+ no-shows here
+GET  /api/admin/venues/{id}/conduct-check/?phone= booking.create; for walk-ins
+GET  /api/platform/conduct/                       ?venue= &scope=platform &phone=
+POST /api/platform/conduct/                       venue=null bans everywhere; audited
+```
+
+Keyed on the **phone number**, so a new account on the same number is still caught and
+walk-ins are covered too.
+
+A record with a venue applies there only; `venue=null` applies everywhere and only the
+platform can set it. A venue sees platform records but gets a 403 lifting one.
+
+A **flag** never blocks; a **ban** does, enforced in `create_booking` so no caller can
+bypass it. Expired and lifted records stop blocking with no sweep.
+
+New permission: `conduct.manage` (owner, manager). Staff check numbers under
+`booking.create` but cannot ban.
 
 ## Splitting a bill
 
@@ -490,11 +518,13 @@ cd frontend && npm install && npm run dev     # :3000
 
 Sign in at :5174 as `9801000001` / `booksal-dev-2026`. There is no `/admin/`.
 
-Tests: `cd backend && python manage.py test --parallel 4` (633 passing; use `--parallel`,
+Tests: `cd backend && python manage.py test --parallel 4` (665 passing; use `--parallel`,
 the serial run is slow now).
 
 ## Changelog
 
+- **2026-08-19** — F15: blacklisting. Flags and bans on a phone number,
+  venue-scoped by default, enforced inside create_booking.
 - **2026-08-18** — F14: split payments. Counter tool splitting a bill into several
   payment rows, with rounding that always sums to the total.
 - **2026-08-18** — F13: analytics. Peak-time grid, revenue trend, loyal players,

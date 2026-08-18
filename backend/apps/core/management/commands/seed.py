@@ -60,6 +60,7 @@ from apps.tournaments.services import (
     generate_knockout,
     record_result,
 )
+from apps.conduct.models import ConductRecord, Reason, Severity
 from apps.reviews.models import Review, ReviewStatus
 from apps.venues.models import Court, OpeningHours, Sport, Venue
 from apps.waitlist.models import WaitlistEntry
@@ -947,6 +948,67 @@ def seed_f12(out):
     )
 
 
+def seed_f15(out):
+    """A flag, a venue ban with an end date, and one platform-wide ban."""
+    if ConductRecord.objects.exists():
+        out(f"F15: {ConductRecord.objects.count()} conduct records (existing, left alone)")
+        return
+
+    bhaktapur = Venue.objects.get(slug="bhaktapur-futsal")
+    owner = User.objects.by_phone("9861300001").get()
+    boss = User.objects.by_phone("9801000001").get()
+
+    # A flag: staff see a note, the number can still book. The common case.
+    ConductRecord.objects.create(
+        venue=bhaktapur,
+        phone="+9779800000011",
+        severity=Severity.FLAG,
+        reason=Reason.BEHAVIOUR,
+        note="Argued with staff about the score. Keep an eye out.",
+        created_by=owner,
+    )
+
+    # A venue ban with an end date, which is what a venue ban should look like.
+    ConductRecord.objects.create(
+        venue=bhaktapur,
+        phone="+9779800000012",
+        severity=Severity.BAN,
+        reason=Reason.NO_SHOW,
+        note="Four no-shows in a month, never answered the phone.",
+        expires_at=timezone.now() + timedelta(days=60),
+        created_by=owner,
+    )
+
+    # Platform-wide, which only an operator can impose.
+    ConductRecord.objects.create(
+        venue=None,
+        phone="+9779800000013",
+        severity=Severity.BAN,
+        reason=Reason.DAMAGE,
+        note="Broke a goal frame and refused to pay. Reported by two venues.",
+        expires_at=timezone.now() + timedelta(days=180),
+        created_by=boss,
+    )
+
+    # Lifted, so the inactive state is reachable.
+    ConductRecord.objects.create(
+        venue=bhaktapur,
+        phone="+9779800000014",
+        severity=Severity.BAN,
+        reason=Reason.UNPAID,
+        note="Settled up the following week.",
+        expires_at=timezone.now() + timedelta(days=30),
+        lifted_at=timezone.now(),
+        lifted_by=owner,
+        created_by=owner,
+    )
+
+    out(
+        f"F15: {ConductRecord.objects.count()} conduct records, "
+        f"{ConductRecord.objects.filter(venue__isnull=True).count()} platform-wide"
+    )
+
+
 FEATURES = {
     "f01": seed_f01,
     "f02": seed_f02,
@@ -959,6 +1021,7 @@ FEATURES = {
     "f10": seed_f10,
     "f11": seed_f11,
     "f12": seed_f12,
+    "f15": seed_f15,
 }
 
 

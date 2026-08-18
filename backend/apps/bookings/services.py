@@ -128,6 +128,14 @@ def create_booking(
     """
     validate_window(court, start, end, allow_past=allow_past)
 
+    # A banned number is refused before anything is written. Checked here rather
+    # than in a view so the counter, the public site and the seed all agree.
+    from apps.conduct.services import check as check_conduct
+
+    check_conduct(
+        (user.phone if user else None) or extra.get("guest_phone", ""), court.venue
+    )
+
     # Take the lock, then re-read state under it.
     Court.objects.select_for_update().filter(pk=court.root().pk).first()
 
