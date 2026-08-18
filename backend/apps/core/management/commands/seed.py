@@ -28,6 +28,16 @@ from apps.notifications.services import ensure_templates
 from apps.pricing.models import AppliesOn, Holiday, PriceRule, RuleKind
 from apps.pricing.payments import Method, Payment
 from apps.pricing.services import advance_due, quote
+from apps.tournaments.models import (
+    Format,
+    Match,
+    MatchStatus,
+    Team,
+    TeamStatus,
+    Tournament,
+    TournamentStatus,
+)
+from apps.tournaments.services import generate_fixtures, record_result
 from apps.venues.models import Court, OpeningHours, Sport, Venue
 
 PASSWORD = "booksal-dev-2026"
@@ -469,12 +479,93 @@ def seed_f07(out):
     )
 
 
+def seed_f08(out):
+    """One finished knockout and one league mid-season, so both shapes exist."""
+    if Tournament.objects.exists():
+        out(f"F08: {Tournament.objects.count()} tournaments (existing, left alone)")
+        return
+
+    bhaktapur = Venue.objects.get(slug="bhaktapur-futsal")
+    dhanyentari = Venue.objects.get(slug="dhanyentari-futsal")
+    futsal = Sport.objects.get(name="Futsal")
+    today = timezone.localtime(timezone.now()).date()
+
+    def add_teams(tournament, names, accepted=True):
+        for i, name in enumerate(names):
+            Team.objects.create(
+                tournament=tournament,
+                name=name,
+                captain_name=f"Captain {i + 1}",
+                captain_phone=f"98024001{i:02d}",
+                status=TeamStatus.ACCEPTED if accepted else TeamStatus.PENDING,
+                seed=i,
+                amount_paid=tournament.entry_fee if accepted and i % 2 == 0 else Decimal("0"),
+            )
+
+    # A knockout that already happened, so a completed bracket is visible.
+    cup = Tournament.objects.create(
+        venue=bhaktapur,
+        sport=futsal,
+        name="Bhaktapur Dashain Cup",
+        format=Format.KNOCKOUT,
+        starts_on=today - timedelta(days=7),
+        ends_on=today - timedelta(days=5),
+        entry_fee=Decimal("2500"),
+        max_teams=8,
+        status=TournamentStatus.CLOSED,
+        description="Eight-team knockout over a weekend.",
+    )
+    add_teams(
+        cup,
+        ["Sallaghari FC", "Thimi Warriors", "Suryabinayak SC", "Katunje United",
+         "Balkot Boys", "Jagati Rangers"],
+    )
+    generate_fixtures(cup)
+    # Play it through, so the bracket shows a champion.
+    for round_number in sorted(set(cup.matches.values_list("round_number", flat=True))):
+        for match in cup.matches.filter(
+            round_number=round_number, status=MatchStatus.SCHEDULED
+        ):
+            match.refresh_from_db()
+            if not (match.home_id and match.away_id):
+                continue
+            record_result(match, 3, 1)
+
+    # A league still being played, with a table worth looking at.
+    league = Tournament.objects.create(
+        venue=dhanyentari,
+        sport=futsal,
+        name="Kathmandu Evening League",
+        format=Format.LEAGUE,
+        starts_on=today + timedelta(days=2),
+        ends_on=today + timedelta(days=30),
+        registration_closes_on=today + timedelta(days=1),
+        entry_fee=Decimal("5000"),
+        # Room left on purpose, so the public entry path is reachable.
+        max_teams=8,
+        status=TournamentStatus.OPEN,
+        description="Six teams, everyone plays everyone once, Tuesday and Thursday evenings.",
+    )
+    add_teams(
+        league,
+        ["Maharajgunj FC", "Chakrapath United", "Baluwatar Boys", "Lazimpat SC"],
+    )
+    # Two entries still waiting on the venue, so the approval queue is not empty.
+    add_teams(league, ["Basundhara Rovers", "Chabahil XI"], accepted=False)
+
+    out(
+        f"F08: {Tournament.objects.count()} tournaments, "
+        f"{Team.objects.count()} teams, {Match.objects.count()} fixtures"
+    )
+
+
 FEATURES = {
     "f01": seed_f01,
     "f02": seed_f02,
     "f03": seed_f03,
     "f05": seed_f05,
     "f07": seed_f07,
+    "f08": seed_f08,
 }
 
 
@@ -500,6 +591,9 @@ class Command(BaseCommand):
             raise CommandError(f"Unknown feature(s): {', '.join(sorted(unknown))}")
 
         if opts["fresh"]:
+            Match.objects.all().delete()
+            Team.objects.all().delete()
+            Tournament.objects.all().delete()
             Settlement.objects.all().delete()
             CommissionEntry.objects.all().delete()
             Payment.objects.all().delete()

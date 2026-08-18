@@ -19,6 +19,7 @@ class Perm(models.TextChoices):
     PAYOUT_VIEW = "payout.view", "View payouts and revenue"
     PAYMENT_RECORD = "payment.record", "Record payments taken"
     PRICING_MANAGE = "pricing.manage", "Set prices and holidays"
+    TOURNAMENT_MANAGE = "tournament.manage", "Run tournaments"
 
 
 class VenueRole(models.TextChoices):
@@ -38,6 +39,9 @@ ROLE_PERMS = {
             Perm.BOOKING_CANCEL,
             Perm.SLOT_MANAGE,
             Perm.PAYMENT_RECORD,
+            # Staff record scores on the day; owners and managers set the
+            # tournament up.
+            Perm.TOURNAMENT_MANAGE,
         }
     ),
 }

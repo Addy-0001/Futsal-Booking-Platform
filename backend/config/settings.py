@@ -54,6 +54,7 @@ INSTALLED_APPS = [
     'apps.platformops',
     'apps.billing',
     'apps.notifications',
+    'apps.tournaments',
 ]
 
 AUTH_USER_MODEL = 'accounts.User'

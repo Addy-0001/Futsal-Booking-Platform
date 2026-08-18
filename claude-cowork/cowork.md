@@ -42,7 +42,7 @@ Practically, for every feature from here on:
 
 ## Status
 
-**Phase:** F07 complete. F06 is the next unbuilt feature.
+**Phase:** F08 complete. F06 is the next unbuilt feature.
 
 ### Done
 
@@ -58,6 +58,8 @@ Practically, for every feature from here on:
       invoices, venue-facing statement
 - [x] **F07 Notifications and phone verification** — SMS with pluggable providers,
       editable templates, scheduled reminders, OTP
+- [x] **F08 Tournaments and leagues** — knockout brackets, round-robin leagues, fixtures
+      that hold real court time, entry fees
 - [x] Seed data per feature: `manage.py seed`, documented in `claude-cowork/data/`
 
 ### Not done
@@ -89,7 +91,7 @@ Known gaps worth closing early:
 and refuses to run with `DEBUG=False`. Every seeded account uses `booksal-dev-2026`.
 
 Per-feature data is documented in `claude-cowork/data/`, one file per feature
-(`F01`, `F02`, `F03`, `F05`, `F07`). Add a new one each time.
+(`F01`, `F02`, `F03`, `F05`, `F07`, `F08`). Add a new one each time.
 
 ## Venue and booking reference
 
@@ -197,6 +199,36 @@ Rate and booking value are snapshotted on every entry, so renegotiating a rate n
 rewrites history. Cancelling writes a reversing entry rather than deleting the charge.
 Creating a settlement claims every uninvoiced entry in its period; voiding releases them.
 
+## Tournaments
+
+```
+GET  /api/tournaments/                    public, ?venue= &open=true. Drafts hidden
+GET  /api/tournaments/{slug}/             bracket, table, teams (no captain phones)
+POST /api/tournaments/{slug}/enter/       signed in; lands pending
+GET  /api/tournaments/mine/               a player's own entries
+
+GET  /api/admin/venues/{id}/tournaments/          tournament.manage
+POST /api/admin/venues/{id}/tournaments/{id}/generate/
+POST /api/admin/venues/{id}/tournaments/{id}/schedule/    courts, start_day
+GET  /api/admin/venues/{id}/tournament-teams/     ?tournament=
+POST /api/admin/venues/{id}/tournament-teams/{id}/decide/       accept or reject
+POST /api/admin/venues/{id}/tournament-teams/{id}/record-fee/
+POST /api/admin/venues/{id}/tournament-matches/{id}/result/
+POST /api/admin/venues/{id}/tournament-matches/{id}/move/       court, starts_at
+POST /api/admin/venues/{id}/tournament-matches/{id}/release/
+```
+
+**A fixture holds court time by creating a real Booking**, so `apps/bookings/services.py`
+stays the only authority on availability. Tournaments respect the court tree and cannot
+double-book. Those bookings use `source=counter`, so they earn no commission: the venue
+organised the event.
+
+New permission code: `tournament.manage` (owner, manager, staff — staff record scores
+on the day).
+
+Knockout byes go to the top seeds and are stored as walkovers. Regenerating or deleting
+a tournament releases every court it held.
+
 ## Notifications
 
 ```
@@ -256,7 +288,7 @@ cd frontend && npm install && npm run dev     # :3000
 
 Sign in at :5174 as `9801000001` / `booksal-dev-2026`. There is no `/admin/`.
 
-Tests: `cd backend && python manage.py test --parallel 4` (267 passing; use `--parallel`,
+Tests: `cd backend && python manage.py test --parallel 4` (331 passing; use `--parallel`,
 the serial run is slow now).
 
 ## Changelog

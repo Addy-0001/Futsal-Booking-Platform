@@ -188,8 +188,41 @@ happening is worse than no reminder.
 **Deferred:** push notifications (no mobile app yet), and the three `regular.*` events,
 whose templates ship but which only F06 will emit.
 
-## F08 — Tournament and League Management 
+## F08 — Tournament and League Management [x] DONE 2026-08-17
 A module for venues to schedule and manage local tournaments, including bracket generation, team registrations, and entry fee tracking.
+
+**Decisions:**
+- **Formats:** single-elimination knockout and round-robin league. No group stage.
+- **Court time:** fixtures hold real court time through the existing conflict engine, so
+  nobody can book a pitch mid-tournament. Respects the court tree.
+- **Entry fees:** reuse F03's payment ledger, with **no platform commission**, because the
+  venue organised the tournament rather than the platform sending it.
+- **Registration:** players enter from the public site, staff can add walk-up teams, and
+  every public entry needs venue approval.
+- **Teams:** name plus captain contact required, roster optional free text.
+- **Scheduling:** fixtures auto-propose onto free slots from opening hours, then staff can
+  edit any of them.
+- **Seeding:** registration order by default, reorderable before generating. Byes to the
+  top seeds.
+
+| Surface | Status | What shipped |
+|---|---|---|
+| backend | `[x]` | Tournament/Team/Match models, knockout bracket with byes and auto-advance, round-robin via the circle method, court holding through the F02 conflict engine, auto-scheduler, standings, entry fees, public + venue APIs, 64 tests |
+| admin | `[x]` | Tournaments screen: create, approve entries, take fees, generate fixtures, auto-schedule onto chosen courts, record results, bracket and league table |
+| superadmin | `[x]` | Cross-venue tournament list including drafts, with entry-fee value |
+| frontend | `[x]` | Public tournament list, detail page with bracket or table, team entry with venue approval, "your entries" |
+
+**A fixture holds real court time** by creating a Booking, so the conflict engine is the
+only authority on whether a pitch is free. Tournaments respect the court tree and get no
+privilege over players. Those bookings are `counter` source, so no commission is charged.
+
+**A bye is a walkover, not a pending fixture.** Otherwise a bracket with byes could never
+reach "finished".
+
+**Unschedulable matches are counted and surfaced**, never silently dropped.
+
+**Deferred:** group stages, third-place playoffs, and per-player statistics (the roster is
+free text by choice).
 
 ## F09 — Player Matchmaking (Free Agent Board): 
 A system allowing incomplete teams to broadcast that they need extra players, or solo players to find and join open games.

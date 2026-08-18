@@ -31,6 +31,12 @@ const router = createRouter({
       meta: { nav: 'Payments', adminOnly: true },
     },
     {
+      path: '/tournaments',
+      name: 'tournaments',
+      component: () => import('@/views/TournamentsView.vue'),
+      meta: { nav: 'Tournaments' },
+    },
+    {
       path: '/sports',
       name: 'sports',
       component: () => import('@/views/SportsView.vue'),
