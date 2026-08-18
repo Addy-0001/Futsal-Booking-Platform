@@ -49,13 +49,21 @@ class CourtSerializer(serializers.ModelSerializer):
 class VenueListSerializer(serializers.ModelSerializer):
     sports = serializers.SerializerMethodField()
     image = serializers.ImageField(read_only=True)
+    rating = serializers.SerializerMethodField()
 
     class Meta:
         model = Venue
-        fields = ("id", "name", "slug", "city", "address", "image", "sports")
+        fields = ("id", "name", "slug", "city", "address", "image", "sports", "rating")
 
     def get_sports(self, obj):
         return sorted({c.sport.name for c in obj.courts.all() if c.is_active})
+
+    def get_rating(self, obj):
+        """Average and count over published reviews. Drives discovery, so it
+        rides along with the list rather than needing a call per venue."""
+        from apps.reviews.models import venue_rating
+
+        return venue_rating(obj)
 
 
 class VenueDetailSerializer(VenueListSerializer):

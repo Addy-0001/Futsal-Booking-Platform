@@ -59,6 +59,7 @@ INSTALLED_APPS = [
     'apps.regulars',
     'apps.addons',
     'apps.waitlist',
+    'apps.reviews',
 ]
 
 AUTH_USER_MODEL = 'accounts.User'

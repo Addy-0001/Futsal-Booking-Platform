@@ -192,6 +192,16 @@ async function confirm() {
   }
 }
 
+// Reviews -----------------------------------------------------------------
+
+const { data: reviews } = await useFetch('/reviews/', {
+  baseURL: cfg.apiBase,
+  query: { venue: slug },
+  default: () => ({ rating: { average: null, count: 0 }, reviews: [] }),
+})
+
+const stars = (n) => '★'.repeat(n) + '☆'.repeat(5 - n)
+
 const ogImage = computed(() =>
   venue.value.image
     ? venue.value.image.startsWith('http')
@@ -350,6 +360,45 @@ useHead({
           </ul>
         </article>
       </div>
+    </section>
+
+    <section v-if="reviews.rating.count" class="block reviews">
+      <h2>
+        What players say
+        <span class="score">
+          <span class="starrow" aria-hidden="true">★</span>
+          {{ reviews.rating.average }}
+          <span class="count">from {{ reviews.rating.count }}</span>
+        </span>
+      </h2>
+
+      <dl class="aspects">
+        <div v-if="reviews.rating.court_quality">
+          <dt>Court</dt>
+          <dd>{{ reviews.rating.court_quality }}</dd>
+        </div>
+        <div v-if="reviews.rating.lighting">
+          <dt>Lighting</dt>
+          <dd>{{ reviews.rating.lighting }}</dd>
+        </div>
+        <div v-if="reviews.rating.facilities">
+          <dt>Facilities</dt>
+          <dd>{{ reviews.rating.facilities }}</dd>
+        </div>
+      </dl>
+
+      <ul class="reviewlist">
+        <li v-for="r in reviews.reviews" :key="r.id">
+          <p class="head">
+            <span class="starrow" :aria-label="`${r.rating} out of 5`">{{ stars(r.rating) }}</span>
+            <span class="name">{{ r.author_name }}</span>
+          </p>
+          <p v-if="r.comment" class="said">{{ r.comment }}</p>
+          <p v-if="r.reply" class="venuesaid">
+            <strong>{{ venue.name }}:</strong> {{ r.reply }}
+          </p>
+        </li>
+      </ul>
     </section>
 
     <!-- Sticky confirm bar: on a phone the chosen slot scrolls out of view otherwise. -->
@@ -709,6 +758,94 @@ h3 {
 
 .chosen {
   min-width: 0;
+}
+
+.reviews h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.score {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.starrow {
+  color: var(--accent);
+  letter-spacing: 2px;
+}
+
+.count {
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.aspects {
+  margin: 0 0 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 22px;
+}
+
+.aspects div {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.aspects dt {
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.aspects dd {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.reviewlist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 12px;
+}
+
+.reviewlist li {
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+
+.head {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.name {
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.said {
+  margin: 8px 0 0;
+  font-size: 14px;
+}
+
+.venuesaid {
+  margin: 10px 0 0;
+  padding: 9px 11px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+  background: var(--surface-2);
+  border-radius: var(--r-sm);
 }
 
 /* Quiet: booking a free slot is the job, queueing for a taken one is the aside. */

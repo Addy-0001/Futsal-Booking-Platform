@@ -404,8 +404,28 @@ list for the next cancellation.
 **Deferred:** exclusive claim windows, queueing for "any slot that evening" rather than one
 exact window, and a cap on queue length.
 
-## F12 — Venue Reviews and Ratings 
+## F12 — Venue Reviews and Ratings [x] DONE 2026-08-18
 A post-game prompt for players to rate the court quality, lighting, and amenities to help drive platform discovery.
+
+**Decisions:**
+- **A review has to be earned**: your own booking, played, not cancelled, not already
+  rated. One review per game, enforced by a one-to-one on the booking.
+- **A venue cannot hide its own bad review.** Hiding is the platform's power alone and is
+  audited. A venue that could bury criticism would make every good review worthless.
+- **The venue gets one public reply**, not a thread.
+- **Ratings are computed on read**, never stored, so hiding one moves the average at once.
+- **Only a first name is shown.** A full name against a complaint is more exposure than
+  someone signed up for.
+- **Prompted for 30 days** after a game, then it drops off the list.
+
+| Surface | Status | What shipped |
+|---|---|---|
+| backend | `[x]` | Review with overall plus court/lighting/facilities scores, earned-review enforcement, computed venue rating on the venue list and detail, venue reply, platform hide/publish/delete with audit, 27 tests |
+| frontend | `[x]` | Star rating on venue cards, review section with aspect averages and venue replies, post-game *How was it?* prompt with star pickers |
+| admin | `[x]` | Averages, every review, reply dialog, and a plain statement of why there is no hide button |
+| superadmin | `[x]` | Every review, filter to two stars or less, hide with reason and republish, both audited |
+
+**Deferred:** photos on reviews, helpfulness voting, and replying to a reply.
 
 ## F13 — Venue Analytics Dashboard
 Visual reporting for venue owners to track peak booking times, historical revenue trends, and identify their most loyal players.

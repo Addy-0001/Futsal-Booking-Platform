@@ -42,7 +42,7 @@ Practically, for every feature from here on:
 
 ## Status
 
-**Phase:** F11 complete. F12-F15 are named but not specified.
+**Phase:** F12 complete. F13-F15 are named but not specified.
 
 ### Done
 
@@ -68,6 +68,8 @@ Practically, for every feature from here on:
       the counter, outside the commission base
 - [x] **F11 Waitlist** — queue on a taken slot, everyone told when it frees, first to
       book wins
+- [x] **F12 Reviews and ratings** — earned reviews on played games, computed venue rating,
+      venue replies, platform-only moderation
 - [x] Seed data per feature: `manage.py seed`, documented in `claude-cowork/data/`
 
 ### Not done
@@ -78,8 +80,8 @@ Practically, for every feature from here on:
 
 ### Next step
 
-Everything through F11 is built. **F12-F15 are named in `features.md` but not specified**:
-Reviews, Analytics, Split Payment Calculator, and Blacklisting.
+Everything through F12 is built. **F13-F15 are named in `features.md` but not specified**:
+Analytics, Split Payment Calculator, and Blacklisting.
 
 Known gaps worth closing early:
 
@@ -98,7 +100,7 @@ Known gaps worth closing early:
 and refuses to run with `DEBUG=False`. Every seeded account uses `booksal-dev-2026`.
 
 Per-feature data is documented in `claude-cowork/data/`, one file per feature
-(`F01`, `F02`, `F03`, `F05`, `F06`, `F07`, `F08`, `F09`, `F10`, `F11`). Add a new one each time.
+(`F01`, `F02`, `F03`, `F05`, `F06`, `F07`, `F08`, `F09`, `F10`, `F11`, `F12`). Add a new one each time.
 
 ## Venue and booking reference
 
@@ -249,6 +251,29 @@ offer it.
 
 Whether a match may be drawn is decided per match by `Match.is_knockout`: a group match
 may, a bracket tie may not.
+
+## Reviews
+
+```
+GET  /api/reviews/?venue={slug}           public: rating + published reviews
+GET  /api/my-reviews/                     own reviews, full CRUD
+GET  /api/my-reviews/pending/             played games not yet rated
+GET  /api/admin/venues/{id}/reviews/      venue.manage; read + reply only
+POST /api/admin/venues/{id}/reviews/{id}/reply/
+GET  /api/platform/reviews/               ?status= &venue= &flagged=true
+POST /api/platform/reviews/{id}/hide/     reason, audited
+POST /api/platform/reviews/{id}/publish/  audited
+```
+
+A review requires a played booking of the author's own, one per booking, enforced by a
+OneToOne. `venue_rating()` is computed on read and rides along with the venue list, since
+it drives discovery.
+
+**A venue cannot hide a review.** It can reply once, in public. Hiding is the platform's
+alone and audited, because a venue that could bury criticism would make its good reviews
+worthless.
+
+`author_name` is the first name only.
 
 ## Waitlist
 
@@ -430,11 +455,13 @@ cd frontend && npm install && npm run dev     # :3000
 
 Sign in at :5174 as `9801000001` / `booksal-dev-2026`. There is no `/admin/`.
 
-Tests: `cd backend && python manage.py test --parallel 4` (554 passing; use `--parallel`,
+Tests: `cd backend && python manage.py test --parallel 4` (581 passing; use `--parallel`,
 the serial run is slow now).
 
 ## Changelog
 
+- **2026-08-18** — F12: reviews and ratings. Earned on played games, computed
+  averages driving discovery, venue replies, platform-only moderation.
 - **2026-08-18** — F11: waitlist. Queue on a taken slot; every cancel path tells
   everyone waiting, and the first to book wins.
 - **2026-08-18** — F10: equipment and add-ons. Per-venue catalogue, ordered with a

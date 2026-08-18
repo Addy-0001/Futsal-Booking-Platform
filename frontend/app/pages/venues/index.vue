@@ -81,6 +81,11 @@ useSeoMeta({
             <h2>{{ venue.name }}</h2>
             <p class="where">{{ venue.address || venue.city }}</p>
             <p class="sports">{{ venue.sports.join(' · ') }}</p>
+            <p v-if="venue.rating.average" class="rating">
+              <span class="stars" aria-hidden="true">★</span>
+              {{ venue.rating.average }}
+              <span class="count">({{ venue.rating.count }})</span>
+            </p>
           </div>
         </NuxtLink>
       </li>
@@ -215,6 +220,21 @@ h2 {
 .where {
   margin: 4px 0 0;
   font-size: 13px;
+  color: var(--ink-2);
+}
+
+.rating {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.stars {
+  color: var(--accent);
+}
+
+.count {
+  font-weight: 400;
   color: var(--ink-2);
 }
 

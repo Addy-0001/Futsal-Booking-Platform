@@ -60,6 +60,7 @@ from apps.tournaments.services import (
     generate_knockout,
     record_result,
 )
+from apps.reviews.models import Review, ReviewStatus
 from apps.venues.models import Court, OpeningHours, Sport, Venue
 from apps.waitlist.models import WaitlistEntry
 from apps.waitlist.services import join as join_waitlist
@@ -891,6 +892,61 @@ def seed_f11(out):
     out(f"F11: {joined} waitlist entries on {len(taken)} taken slots")
 
 
+def seed_f12(out):
+    """Reviews across the range, including one hidden and one replied to."""
+    if Review.objects.exists():
+        out(f"F12: {Review.objects.count()} reviews (existing, left alone)")
+        return
+
+    players = [User.objects.by_phone(p).get() for p in PLAYER_PHONES]
+    # Only played games can be reviewed, which is the whole rule. Back-date a
+    # few of F02's bookings so there is something to rate.
+    played = list(
+        Booking.objects.filter(
+            status=BookingStatus.CONFIRMED, user__isnull=False
+        ).select_related("court__venue")[:6]
+    )
+    for index, booking in enumerate(played):
+        Booking.objects.filter(pk=booking.pk).update(
+            start_at=timezone.now() - timedelta(days=index + 2, hours=1),
+            end_at=timezone.now() - timedelta(days=index + 2),
+        )
+        booking.refresh_from_db()
+
+    written = [
+        (5, 5, 5, 4, "Best surface in the valley. Lights are proper too.", ""),
+        (4, 4, 3, 4, "Good pitch, floodlights flicker a bit on one side.",
+         "Thanks, we replaced that fitting last week."),
+        (2, 2, 1, 2, "Half the lights were out and the changing room was locked.", ""),
+        (5, 5, 4, 5, "Turned up, played, went home. Exactly what I want.", ""),
+        (3, 3, 3, 2, "Fine pitch, no water in the taps.", ""),
+        (1, 1, 1, 1, "RUBBISH!!! worst place ever do not book", ""),
+    ]
+    for booking, (rating, court, light, facilities, comment, reply) in zip(played, written):
+        review = Review.objects.create(
+            booking=booking,
+            venue=booking.court.venue,
+            author=booking.user,
+            rating=rating,
+            court_quality=court,
+            lighting=light,
+            facilities=facilities,
+            comment=comment,
+            reply=reply,
+            replied_at=timezone.now() if reply else None,
+        )
+        # The last one is the moderation case: a rant with nothing in it.
+        if rating == 1 and "RUBBISH" in comment:
+            review.status = ReviewStatus.HIDDEN
+            review.hidden_reason = "No substance, all caps, reported by the venue."
+            review.save(update_fields=["status", "hidden_reason"])
+
+    out(
+        f"F12: {Review.objects.count()} reviews, "
+        f"{Review.objects.filter(status=ReviewStatus.HIDDEN).count()} hidden"
+    )
+
+
 FEATURES = {
     "f01": seed_f01,
     "f02": seed_f02,
@@ -902,6 +958,7 @@ FEATURES = {
     "f09": seed_f09,
     "f10": seed_f10,
     "f11": seed_f11,
+    "f12": seed_f12,
 }
 
 
