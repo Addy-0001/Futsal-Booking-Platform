@@ -42,8 +42,8 @@ Practically, for every feature from here on:
 
 ## Status
 
-**Phase:** F09 complete, plus groups-then-knockout added to F08. F06 is the next unbuilt
-feature.
+**Phase:** F06 complete. Every numbered feature through F09 is built; F10-F15 are still
+unwritten.
 
 ### Done
 
@@ -57,6 +57,8 @@ feature.
       global search. **Django admin removed entirely.**
 - [x] **F05 Commission and settlements** — per-venue negotiated rates, automatic ledger,
       invoices, venue-facing statement
+- [x] **F06 Regular bookings** — standing weekly slots, venue approval, rolling eight-week
+      horizon, negotiated rates, skipped weeks flagged
 - [x] **F07 Notifications and phone verification** — SMS with pluggable providers,
       editable templates, scheduled reminders, OTP
 - [x] **F08 Tournaments and leagues** — knockout brackets, round-robin leagues, groups
@@ -73,9 +75,9 @@ feature.
 
 ### Next step
 
-**F06 Regular bookings** is the next unbuilt feature, and F07 already laid groundwork for
-it: the `regular.requested` / `.approved` / `.rejected` events and templates exist, so F06
-only has to call `notify()`.
+Every numbered feature through F09 is built. **F10-F15 are named in `features.md` but not
+specified**: Equipment Rental, Waitlist, Reviews, Analytics, Split Payment Calculator, and
+Blacklisting. Write one up and it gets built next.
 
 Known gaps worth closing early:
 
@@ -94,7 +96,7 @@ Known gaps worth closing early:
 and refuses to run with `DEBUG=False`. Every seeded account uses `booksal-dev-2026`.
 
 Per-feature data is documented in `claude-cowork/data/`, one file per feature
-(`F01`, `F02`, `F03`, `F05`, `F07`, `F08`, `F09`). Add a new one each time.
+(`F01`, `F02`, `F03`, `F05`, `F06`, `F07`, `F08`, `F09`). Add a new one each time.
 
 ## Venue and booking reference
 
@@ -246,6 +248,46 @@ offer it.
 Whether a match may be drawn is decided per match by `Match.is_knockout`: a group match
 may, a bracket tie may not.
 
+## Regular bookings
+
+```
+GET  /api/regulars/                       a player's own standing slots
+POST /api/regulars/                       ask for one: court, weekday, start_time, end_time
+POST /api/regulars/{id}/cancel/           the player giving it up
+
+GET  /api/admin/venues/{id}/regulars/          regular.manage, ?status= &court=
+POST /api/admin/venues/{id}/regulars/          arrange one at the counter, live at once
+POST /api/admin/venues/{id}/regulars/{id}/approve/     optional rate
+POST /api/admin/venues/{id}/regulars/{id}/reject/      reason
+POST /api/admin/venues/{id}/regulars/{id}/end/         frees every future week
+POST /api/admin/venues/{id}/regulars/{id}/top-up/      book missing weeks now
+
+GET  /api/platform/regulars/              every venue's, ?status= &venue=
+POST /api/platform/regulars/{id}/approve/ audited
+POST /api/platform/regulars/{id}/end/     audited
+```
+
+**A regular holds no court time itself.** Each week is an ordinary `Booking` linked by a
+`RegularWeek` row, so `apps/bookings/services.py` stays the only authority on availability
+and a regular cannot jump a player who booked first.
+
+`HORIZON_WEEKS = 8`. Celery beat runs `regulars.extend` daily to top every live regular
+back up. Without it a standing slot would quietly run out and go back on sale.
+
+A week the conflict engine refuses becomes a `RegularWeek` with a `skipped_reason` and no
+booking. **Skipped weeks are recorded, not retried**: once a player has been told there is
+no pitch on the 14th, quietly giving it back is worse.
+
+`rate` is a negotiated per-week price, passed to `create_booking(price_override=...)` so
+the advance and the commission follow the price actually charged. Null means normal rates.
+
+Two flags exist for this feature: `create_booking(send_confirmation=False)` and
+`Booking.cancel(notify=False)`. Eight weeks should announce themselves once, not eight
+times, while each game still gets its reminder.
+
+New permission code: `regular.manage` (owner and manager only — a standing rate is a
+commercial decision, like pricing).
+
 ## Player board
 
 ```
@@ -309,7 +351,7 @@ POST /api/auth/password/change/  current_password, new_password       -> fresh t
 
 Per-venue permission codes: `booking.view` `booking.create` `booking.cancel` `slot.manage`
 `court.manage` `venue.manage` `staff.manage` `analytics.view` `payout.view`
-`payment.record` `pricing.manage`.
+`payment.record` `pricing.manage` `regular.manage`.
 Roles: owner (all), manager (all except `payout.view`), staff (bookings, slots, payments).
 Platform roles: `player`, `support`, `admin`.
 
@@ -333,11 +375,13 @@ cd frontend && npm install && npm run dev     # :3000
 
 Sign in at :5174 as `9801000001` / `booksal-dev-2026`. There is no `/admin/`.
 
-Tests: `cd backend && python manage.py test --parallel 4` (409 passing; use `--parallel`,
+Tests: `cd backend && python manage.py test --parallel 4` (470 passing; use `--parallel`,
 the serial run is slow now).
 
 ## Changelog
 
+- **2026-08-18** — F06: regular bookings. Standing weekly slots, venue
+  approval, a rolling eight-week horizon topped up nightly, negotiated rates.
 - **2026-08-18** — F08b: groups then knockout. Random draw, per-group tables, staff-drawn
   bracket seeded so group rivals meet as late as possible.
 - **2026-08-18** — F09: player board. Open-game listings that reserve nothing, per-listing

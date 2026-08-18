@@ -29,6 +29,8 @@ const { user } = useAuth()
 
     <p class="links">
       <NuxtLink to="/account/bookings">Your bookings</NuxtLink>
+      <NuxtLink to="/account/regulars">Your regulars</NuxtLink>
+      <NuxtLink to="/account/free-agent">List yourself</NuxtLink>
     </p>
   </main>
 </template>
@@ -78,6 +80,9 @@ dd {
 
 .links {
   margin-top: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
   font-size: 14px;
 }
 </style>

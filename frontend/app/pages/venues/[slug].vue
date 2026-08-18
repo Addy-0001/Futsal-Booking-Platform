@@ -30,12 +30,42 @@ const advanceDue = ref(null)
 const booking = ref(false)
 const error = ref('')
 const justBooked = ref(null)
+const askedRegular = ref(false)
 
 watch(date, (value) => {
   selected.value = null
   justBooked.value = null
+  askedRegular.value = false
   navigateTo({ query: { date: value } }, { replace: true })
 })
+
+const weekdayOf = (iso) => (new Date(`${iso}T12:00:00`).getDay() + 6) % 7
+
+/** Ask the venue for this same slot every week. They decide; nothing is held yet. */
+async function askRegular() {
+  if (!isAuthenticated.value) {
+    return navigateTo({ path: '/login', query: { next: route.fullPath } })
+  }
+  error.value = ''
+  booking.value = true
+  try {
+    await api('/regulars/', {
+      method: 'POST',
+      body: {
+        court: selected.value.court.id,
+        weekday: weekdayOf(date.value),
+        start_time: time(selected.value.start_at),
+        end_time: time(selected.value.end_at),
+      },
+    })
+    askedRegular.value = true
+    selected.value = null
+  } catch (e) {
+    error.value = e.fields?.detail || e.fields?.start_at?.[0] || e.message
+  } finally {
+    booking.value = false
+  }
+}
 
 // Non-bookable things (a pool) still belong on the page, just not in the picker.
 const showcase = computed(() => venue.value.courts.filter((c) => !c.is_bookable))
@@ -208,6 +238,11 @@ useHead({
         <NuxtLink to="/account/bookings">See your bookings</NuxtLink>
       </p>
 
+      <p v-if="askedRegular" class="ok" role="status">
+        Asked. {{ venue.name }} will confirm whether you can have that slot every week.
+        <NuxtLink to="/account/regulars">Your regulars</NuxtLink>
+      </p>
+
       <div v-if="pending" class="skeleton" />
 
       <p v-else-if="!availability.courts.length" class="empty">
@@ -254,9 +289,14 @@ useHead({
           <span v-if="advanceDue" class="muted"> &middot; {{ money(advanceDue) }} up front</span>
         </p>
       </div>
-      <AppButton :loading="booking" @click="confirm">
-        {{ isAuthenticated ? 'Confirm booking' : 'Sign in to book' }}
-      </AppButton>
+      <div class="choices">
+        <button type="button" class="everyweek" :disabled="booking" @click="askRegular">
+          Every week?
+        </button>
+        <AppButton :loading="booking" @click="confirm">
+          {{ isAuthenticated ? 'Confirm booking' : 'Sign in to book' }}
+        </AppButton>
+      </div>
     </div>
 
     <p v-if="error" class="alert" role="alert">{{ error }}</p>
@@ -552,9 +592,34 @@ h3 {
   font-weight: 500;
 }
 
-.confirm :deep(.btn) {
+.choices {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   flex-shrink: 0;
+}
+
+/* Quiet on purpose: booking once is the main action, a standing slot is the aside. */
+.everyweek {
+  padding: 8px 2px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.everyweek:hover {
+  color: var(--brand);
+}
+
+.everyweek:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 .ok {

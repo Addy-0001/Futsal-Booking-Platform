@@ -25,6 +25,12 @@ const router = createRouter({
       meta: { nav: 'Takings', permission: 'payment.record' },
     },
     {
+      path: '/regulars',
+      name: 'regulars',
+      component: () => import('@/views/RegularsView.vue'),
+      meta: { nav: 'Regulars', permission: 'regular.manage' },
+    },
+    {
       path: '/tournaments',
       name: 'tournaments',
       component: () => import('@/views/TournamentsView.vue'),

@@ -100,12 +100,31 @@ def validate_window(court, start, end, *, allow_past=False):
 
 
 @transaction.atomic
-def create_booking(court, start, end, *, user=None, created_by=None, allow_past=False, **extra):
+def create_booking(
+    court,
+    start,
+    end,
+    *,
+    user=None,
+    created_by=None,
+    allow_past=False,
+    price_override=None,
+    send_confirmation=True,
+    **extra,
+):
     """Create a booking, or raise if the slot is taken.
 
     Locks the root of the court's family before checking. Two people booking the
     7-a-side pitch and one of its 5-a-side halves at the same instant both wait
     on the same row, so exactly one wins.
+
+    `price_override` fixes the price instead of quoting it, for a rate the venue
+    negotiated. It is applied before the advance and the commission are worked
+    out, so both follow the price actually charged.
+
+    `send_confirmation=False` suppresses the "booked!" text. A regular booking
+    rolls out eight weeks at once and should not send eight texts; the reminder
+    before each game still goes out.
     """
     validate_window(court, start, end, allow_past=allow_past)
 
@@ -128,7 +147,12 @@ def create_booking(court, start, end, *, user=None, created_by=None, allow_past=
     # player was shown is the number they are billed.
     from apps.pricing.services import advance_due, quote
 
-    priced = quote(court, start, end)
+    if price_override is None:
+        priced = quote(court, start, end)
+        amount, breakdown = priced["amount"], priced["breakdown"]
+    else:
+        amount = price_override
+        breakdown = {"kind": "negotiated", "amount": str(price_override)}
 
     booking = Booking.objects.create(
         court=court,
@@ -136,9 +160,9 @@ def create_booking(court, start, end, *, user=None, created_by=None, allow_past=
         end_at=end,
         user=user,
         created_by=created_by,
-        price=priced["amount"],
-        price_breakdown=priced["breakdown"],
-        advance_due=advance_due(court.venue, priced["amount"]),
+        price=amount,
+        price_breakdown=breakdown,
+        advance_due=advance_due(court.venue, amount),
         **extra,
     )
 
@@ -151,7 +175,7 @@ def create_booking(court, start, end, *, user=None, created_by=None, allow_past=
     # transaction, sent by a worker, so a slow gateway never blocks a booking.
     from apps.notifications.services import notify_booking_confirmed
 
-    notify_booking_confirmed(booking)
+    notify_booking_confirmed(booking, confirm=send_confirmation)
 
     return booking
 

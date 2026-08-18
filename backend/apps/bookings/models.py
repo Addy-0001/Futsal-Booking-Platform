@@ -88,7 +88,9 @@ class Booking(TimeRange):
     def is_blocking(self):
         return self.status in BLOCKING_STATUSES
 
-    def cancel(self):
+    def cancel(self, *, notify=True):
+        """Free the slot. `notify=False` still drops the reminder but sends no text,
+        for callers cancelling a run of bookings that will announce itself once."""
         self.status = Status.CANCELLED
         self.cancelled_at = timezone.now()
         self.save(update_fields=["status", "cancelled_at"])
@@ -100,9 +102,12 @@ class Booking(TimeRange):
         reverse_booking_commission(self)
 
         # Tell them, and drop the reminder for a game that is not happening.
-        from apps.notifications.services import notify_booking_cancelled
+        from apps.notifications.services import cancel_reminder, notify_booking_cancelled
 
-        notify_booking_cancelled(self)
+        if notify:
+            notify_booking_cancelled(self)
+        else:
+            cancel_reminder(self)
 
     @property
     def amount_paid(self):

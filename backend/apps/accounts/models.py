@@ -20,6 +20,7 @@ class Perm(models.TextChoices):
     PAYMENT_RECORD = "payment.record", "Record payments taken"
     PRICING_MANAGE = "pricing.manage", "Set prices and holidays"
     TOURNAMENT_MANAGE = "tournament.manage", "Run tournaments"
+    REGULAR_MANAGE = "regular.manage", "Approve and end regular bookings"
 
 
 class VenueRole(models.TextChoices):

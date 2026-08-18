@@ -5,8 +5,7 @@ from django.db import models
 class Event(models.TextChoices):
     """Every reason the platform sends someone a message.
 
-    Names are stable: templates key off them and F06 will emit the regular
-    booking ones without any change here.
+    Names are stable, because templates key off them.
     """
 
     BOOKING_CONFIRMED = "booking.confirmed", "Booking confirmed"
@@ -15,11 +14,11 @@ class Event(models.TextChoices):
     BOOKING_NEW_FOR_VENUE = "booking.new_for_venue", "New booking, for venue staff"
     PAYMENT_RECEIVED = "payment.received", "Payment received"
     OTP_VERIFY = "otp.verify", "Phone verification code"
-    # Emitted by F06 once regular bookings exist. Templates ship now so the
-    # feature only has to call notify().
     REGULAR_REQUESTED = "regular.requested", "Regular booking requested"
     REGULAR_APPROVED = "regular.approved", "Regular booking approved"
     REGULAR_REJECTED = "regular.rejected", "Regular booking rejected"
+    REGULAR_WEEK_SKIPPED = "regular.week_skipped", "A week of a regular is unavailable"
+    REGULAR_ENDED = "regular.ended", "Regular booking ended"
     GAME_JOINED = "game.joined", "Someone joined your game"
     GAME_JOIN_REQUEST = "game.join_request", "Someone asked to join your game"
     GAME_JOIN_APPROVED = "game.join_approved", "You are in the game"

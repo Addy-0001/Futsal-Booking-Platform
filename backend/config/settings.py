@@ -56,6 +56,7 @@ INSTALLED_APPS = [
     'apps.notifications',
     'apps.tournaments',
     'apps.matchmaking',
+    'apps.regulars',
 ]
 
 AUTH_USER_MODEL = 'accounts.User'
@@ -193,6 +194,12 @@ CELERY_BEAT_SCHEDULE = {
     "expire-game-listings": {
         "task": "matchmaking.expire",
         "schedule": 300.0,
+    },
+    # Regulars are held eight weeks out, so a daily top-up is ample. Without it
+    # a standing slot would quietly run out and go back on sale.
+    "extend-regular-bookings": {
+        "task": "regulars.extend",
+        "schedule": 86400.0,
     },
 }
 

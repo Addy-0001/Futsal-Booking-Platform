@@ -28,6 +28,8 @@ PLACEHOLDERS = {
     Event.REGULAR_REQUESTED: ["name", "venue", "court", "weekday", "time"],
     Event.REGULAR_APPROVED: ["name", "venue", "court", "weekday", "time"],
     Event.REGULAR_REJECTED: ["name", "venue", "court", "weekday", "time", "reason"],
+    Event.REGULAR_WEEK_SKIPPED: ["name", "venue", "court", "weekday", "time", "date", "reason"],
+    Event.REGULAR_ENDED: ["name", "venue", "court", "weekday", "time", "reason"],
     Event.GAME_JOINED: ["player", "game", "where", "date", "time", "spots"],
     Event.GAME_JOIN_REQUEST: ["player", "game", "where", "date", "time"],
     Event.GAME_JOIN_APPROVED: ["game", "where", "date", "time", "host"],
@@ -54,6 +56,12 @@ DEFAULT_TEMPLATES = {
     Event.REGULAR_APPROVED: "Approved: your regular {weekday} {time} slot at {venue}.",
     Event.REGULAR_REJECTED: (
         "Your regular {weekday} {time} request at {venue} was declined. {reason}"
+    ),
+    Event.REGULAR_WEEK_SKIPPED: (
+        "Your regular {weekday} {time} at {venue} is not available on {date}. {reason}"
+    ),
+    Event.REGULAR_ENDED: (
+        "Your regular {weekday} {time} at {venue} has ended. {reason}"
     ),
     Event.GAME_JOINED: (
         "{player} joined your game at {where} on {date} {time}. {spots} spots left."
@@ -142,21 +150,27 @@ def booking_phone(booking):
     return booking.guest_phone or ""
 
 
-def notify_booking_confirmed(booking):
-    """Confirmation now, plus a reminder scheduled before the game."""
+def notify_booking_confirmed(booking, *, confirm=True):
+    """Confirmation now, plus a reminder scheduled before the game.
+
+    `confirm=False` keeps the reminder but drops the confirmation and the staff
+    alert. A regular booking rolls out weeks at a time and announces itself once,
+    but each of those games still deserves its reminder.
+    """
     venue = booking.court.venue
     if not venue.notifications_enabled:
         return
 
     context = _booking_context(booking)
-    queue(
-        Event.BOOKING_CONFIRMED,
-        phone=booking_phone(booking),
-        context=context,
-        recipient=booking.user,
-        booking=booking,
-        venue=venue,
-    )
+    if confirm:
+        queue(
+            Event.BOOKING_CONFIRMED,
+            phone=booking_phone(booking),
+            context=context,
+            recipient=booking.user,
+            booking=booking,
+            venue=venue,
+        )
 
     remind_at = booking.start_at - timedelta(hours=venue.reminder_hours)
     # A booking made an hour before kickoff should not get a reminder for a time
@@ -172,7 +186,7 @@ def notify_booking_confirmed(booking):
             scheduled_for=remind_at,
         )
 
-    if venue.notify_staff_on_booking:
+    if confirm and venue.notify_staff_on_booking:
         from apps.accounts.models import Membership
 
         for membership in Membership.objects.filter(
@@ -188,15 +202,19 @@ def notify_booking_confirmed(booking):
             )
 
 
+def cancel_reminder(booking):
+    """A reminder for a cancelled game is worse than no reminder at all."""
+    Notification.objects.filter(
+        booking=booking, event=Event.BOOKING_REMINDER, status=Status.PENDING
+    ).update(status=Status.CANCELLED)
+
+
 def notify_booking_cancelled(booking):
     venue = booking.court.venue
     if not venue.notifications_enabled:
         return
 
-    # A reminder for a cancelled game is worse than no reminder at all.
-    Notification.objects.filter(
-        booking=booking, event=Event.BOOKING_REMINDER, status=Status.PENDING
-    ).update(status=Status.CANCELLED)
+    cancel_reminder(booking)
 
     queue(
         Event.BOOKING_CANCELLED,
@@ -233,6 +251,34 @@ def notify_payment_received(payment):
 
 OTP_MINUTES = 10
 OTP_RESEND_SECONDS = 60
+
+
+def _regular_context(regular):
+    return {
+        "name": regular.who,
+        "venue": regular.venue.name,
+        "court": regular.court.name,
+        "weekday": regular.get_weekday_display(),
+        "time": f"{regular.start_time:%H:%M}",
+    }
+
+
+def notify_regular(regular, event, **extra):
+    """Message the player about their standing slot.
+
+    One helper for all five regular events: they all go to the same person and
+    share the same context, and only the wording differs.
+    """
+    venue = regular.venue
+    if not venue.notifications_enabled:
+        return None
+    return queue(
+        event,
+        phone=regular.phone,
+        context={**_regular_context(regular), **extra},
+        recipient=regular.user,
+        venue=venue,
+    )
 
 
 def request_otp(phone):

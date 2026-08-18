@@ -46,6 +46,13 @@ from apps.matchmaking.models import (
     SkillLevel,
 )
 from apps.matchmaking.services import join as join_game
+from apps.regulars.models import RegularBooking, RegularWeek
+from apps.regulars.services import (
+    approve as approve_regular,
+    reject as reject_regular,
+    request_regular,
+    upcoming_dates,
+)
 from apps.tournaments.services import (
     generate_fixtures,
     generate_knockout,
@@ -696,11 +703,91 @@ def seed_f09(out):
     )
 
 
+def seed_f06(out):
+    """Regulars in every state: running, waiting, declined, and one with a gap."""
+    if RegularBooking.objects.exists():
+        out(f"F06: {RegularBooking.objects.count()} regulars (existing, left alone)")
+        return
+
+    bhaktapur = Venue.objects.get(slug="bhaktapur-futsal")
+    dhanyentari = Venue.objects.get(slug="dhanyentari-futsal")
+    owner = User.objects.by_phone("9841100001").get()
+    sabin = User.objects.by_phone("9802400001").get()
+    prakriti = User.objects.by_phone("9802400002").get()
+    bibek = User.objects.by_phone("9741500001").get()
+
+    def court_at(venue):
+        return venue.courts.filter(is_active=True, parent__isnull=True).first()
+
+    bhakta_court = court_at(bhaktapur)
+    dhanya_court = court_at(dhanyentari)
+
+    # Running, at a negotiated rate: the classic "same crowd every Wednesday".
+    wednesday = request_regular(
+        court=bhakta_court,
+        user=sabin,
+        weekday=2,
+        start_time=time(19),
+        end_time=time(20),
+        message="Same eight of us, been playing here two years.",
+    )
+    approve_regular(wednesday, by=owner, rate=Decimal("1200"))
+
+    # Running at normal rates, with one week blocked out beforehand so a skipped
+    # week is visible without having to wait for a real clash.
+    friday = request_regular(
+        court=dhanya_court,
+        user=bibek,
+        weekday=4,
+        start_time=time(7),
+        end_time=time(8),
+        message="Morning game before work.",
+    )
+    clash_date = upcoming_dates(friday, 3)[2]
+    tz = timezone.get_current_timezone()
+    BlockedSlot.objects.create(
+        court=dhanya_court,
+        start_at=timezone.make_aware(datetime.combine(clash_date, time(7)), tz),
+        end_at=timezone.make_aware(datetime.combine(clash_date, time(8)), tz),
+        reason="Court maintenance",
+    )
+    approve_regular(friday, by=owner)
+
+    # Waiting on the venue, so the approval queue is not empty.
+    request_regular(
+        court=bhakta_court,
+        user=prakriti,
+        weekday=6,
+        start_time=time(17),
+        end_time=time(18),
+        message="Sunday evenings, women's team. Can we get a standing slot?",
+    )
+
+    # Declined, so the rejected state is reachable in the panel.
+    declined = request_regular(
+        court=bhakta_court,
+        user=prakriti,
+        weekday=5,
+        start_time=time(18),
+        end_time=time(19),
+        message="Saturday evenings.",
+    )
+    reject_regular(
+        declined, by=owner, reason="Saturday nights are held for the evening league."
+    )
+
+    out(
+        f"F06: {RegularBooking.objects.count()} regulars, "
+        f"{RegularWeek.objects.count()} weeks held"
+    )
+
+
 FEATURES = {
     "f01": seed_f01,
     "f02": seed_f02,
     "f03": seed_f03,
     "f05": seed_f05,
+    "f06": seed_f06,
     "f07": seed_f07,
     "f08": seed_f08,
     "f09": seed_f09,

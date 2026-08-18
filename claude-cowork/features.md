@@ -156,8 +156,44 @@ per entry, so renegotiating never rewrites what a venue already owed.
 
 **Deferred:** no automatic invoicing schedule, and nothing chases an overdue settlement.
 
-## F06 - Regular Booking Model
-In Some futsals in Nepal, there are regular bookings. For example, I have a regular booking each wednesday on the time - 7pm to 8pm. I would like to implement this system on the platform as well. Let's implement this such that players can make a request to the futsal and the futsal can approve / reject this request. 
+## F06 - Regular Booking Model [x] DONE 2026-08-18
+In Some futsals in Nepal, there are regular bookings. For example, I have a regular booking each wednesday on the time - 7pm to 8pm. I would like to implement this system on the platform as well. Let's implement this such that players can make a request to the futsal and the futsal can approve / reject this request.
+
+**Decisions:**
+- **Rolling eight weeks.** On approval the next eight weeks are booked as real slots, and
+  a nightly job tops it back up, so the regular runs until someone cancels it. Long enough
+  that the pitch is visibly theirs, short enough that a year of empty Wednesdays never
+  clogs the schedule.
+- **A clashing week is skipped and flagged**, to the venue in the panel and the player by
+  SMS. A tournament or a closure should not kill a standing arrangement. Skipped weeks are
+  recorded rather than retried.
+- **Normal price, with an optional negotiated rate** the venue sets on approval. That is
+  how Nepali futsals actually deal with regulars, who usually get a discount.
+- **Commission on every week.** The regular came through the platform, so each week is an
+  `online` booking and earns its fee.
+- **Owners and managers only.** A standing rate is a commercial decision, so it sits next
+  to pricing rather than with counter staff.
+
+| Surface | Status | What shipped |
+|---|---|---|
+| backend | `[x]` | RegularBooking and RegularWeek models, request/approve/reject/end, rolling materialiser with clash skipping, negotiated rate, nightly Celery top-up, five notification events, public + venue + platform APIs, 61 tests |
+| admin | `[x]` | Regulars screen: approval queue with the player's note, approve at a negotiated rate, week-by-week list with gaps and prices, top up, end, arrange one at the counter |
+| frontend | `[x]` | "Every week?" beside any slot on a venue page, `/account/regulars` with status, agreed rate, upcoming weeks and the gaps, withdraw or give up |
+| superadmin | `[x]` | Every venue's regulars, filter by state, expand to the week list, approve or end directly, both audited |
+
+**A regular holds no time by itself.** Every week is an ordinary Booking, so the conflict
+engine remains the only authority and a regular cannot jump a player who booked first.
+
+**Eight weeks is one text, not eight.** `create_booking` grew a `send_confirmation` flag;
+each week still gets its own reminder before kick-off. Ending one is the same in reverse
+via `Booking.cancel(notify=False)`.
+
+**A negotiated rate short-circuits the pricing engine** through a new `price_override` on
+`create_booking`, applied before the advance and the commission so both follow the price
+actually charged.
+
+**Deferred:** retrying a skipped week if the clash later clears, fortnightly or monthly
+cadences, and a fixed end date (a regular runs until someone stops it).
 
 ## F07 — Automated Notifications & Reminders [x] DONE 2026-08-17
 SMS or push alerts for booking confirmations, pre-game reminders, cancellation notices, and approval statuses for regular booking requests.
