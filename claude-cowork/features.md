@@ -374,8 +374,35 @@ believe is current, so a retry cannot double an order.
 **Deferred:** stock tracking, hourly-charged items, and consumables that decrement a
 running total.
 
-## F11 — Waitlist System
+## F11 — Waitlist System [x] DONE 2026-08-18
 A queue for popular time slots that automatically notifies interested players if an existing booking is canceled.
+
+**Decisions:**
+- **Everyone is told at once, first to book wins.** An exclusive claim window per waiter
+  would be fairer but needs a timer, a claim state machine, and a rule for people who
+  ignore the text. First-come fills the slot fastest.
+- **An entry reserves nothing** and gives nobody priority. It is a standing request to be
+  told.
+- **The court tree applies**, so cancelling a 7-a-side tells the people waiting on its
+  halves.
+- **No false alarms**: the slot is re-checked as genuinely free before anyone is texted.
+- **Entries expire** once the slot starts, swept every ten minutes.
+
+| Surface | Status | What shipped |
+|---|---|---|
+| backend | `[x]` | WaitlistEntry, join/leave, `slot_freed` hooked into every cancel path, auto-close on booking, Celery expiry sweep, demand ranking, two notification events, 25 tests |
+| frontend | `[x]` | "Tell me if it frees" on any taken slot, own queue via the API |
+| admin | `[x]` | Waitlist screen with a Most wanted demand ranking and everyone currently waiting |
+| superadmin | `[x]` | Every venue's queue, filter by state, conversion count, audited removal |
+
+**Queueing for a free slot is refused.** Telling someone to just book it is more useful
+than a queue of one.
+
+**Booking closes only your own entry.** Somebody else winning the race leaves you on the
+list for the next cancellation.
+
+**Deferred:** exclusive claim windows, queueing for "any slot that evening" rather than one
+exact window, and a cap on queue length.
 
 ## F12 — Venue Reviews and Ratings 
 A post-game prompt for players to rate the court quality, lighting, and amenities to help drive platform discovery.

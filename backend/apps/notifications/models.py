@@ -25,6 +25,8 @@ class Event(models.TextChoices):
     GAME_JOIN_DECLINED = "game.join_declined", "Game request declined"
     GAME_LEFT = "game.left", "A player pulled out"
     GAME_REMOVED = "game.removed", "Removed from a game"
+    WAITLIST_JOINED = "waitlist.joined", "Added to a waitlist"
+    WAITLIST_SLOT_FREE = "waitlist.slot_free", "A waited-for slot came free"
 
 
 class Channel(models.TextChoices):

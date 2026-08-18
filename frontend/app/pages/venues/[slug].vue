@@ -135,6 +135,36 @@ function reasonText(slot, court) {
   return slot.held_by && slot.held_by !== court.name ? 'In use' : 'Booked'
 }
 
+// Waitlist ----------------------------------------------------------------
+
+const queued = ref([])
+const queueing = ref(null)
+
+/** Somebody else has it. Ask to be told the moment they give it up. */
+async function queueFor(slot, court) {
+  if (!isAuthenticated.value) {
+    return navigateTo({ path: '/login', query: { next: route.fullPath } })
+  }
+  error.value = ''
+  queueing.value = slot.start_at + court.id
+  try {
+    await api('/waitlist/', {
+      method: 'POST',
+      body: { court: court.id, start_at: slot.start_at, end_at: slot.end_at },
+    })
+    queued.value = [...queued.value, slot.start_at + court.id]
+  } catch (e) {
+    error.value = e.fields?.detail || e.message
+  } finally {
+    queueing.value = null
+  }
+}
+
+const isQueued = (slot, court) => queued.value.includes(slot.start_at + court.id)
+
+/** Only worth queueing for a future slot somebody actually holds. */
+const canQueue = (slot) => slot.reason === 'booked' || slot.reason === 'blocked'
+
 async function confirm() {
   if (!isAuthenticated.value) {
     return navigateTo({ path: '/login', query: { next: route.fullPath } })
@@ -306,6 +336,15 @@ useHead({
                 <span class="mono">{{ time(slot.start_at) }}</span>
                 <small v-if="!slot.is_available">{{ reasonText(slot, entry.court) }}</small>
                 <small v-else-if="slot.price" class="mono price">{{ money(slot.price) }}</small>
+              </button>
+              <button
+                v-if="canQueue(slot)"
+                type="button"
+                class="queue"
+                :disabled="isQueued(slot, entry.court) || queueing === slot.start_at + entry.court.id"
+                @click="queueFor(slot, entry.court)"
+              >
+                {{ isQueued(slot, entry.court) ? 'On the list' : 'Tell me if it frees' }}
               </button>
             </li>
           </ul>
@@ -670,6 +709,31 @@ h3 {
 
 .chosen {
   min-width: 0;
+}
+
+/* Quiet: booking a free slot is the job, queueing for a taken one is the aside. */
+.queue {
+  width: 100%;
+  margin-top: 3px;
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 11px;
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.queue:hover:not(:disabled) {
+  color: var(--brand);
+}
+
+.queue:disabled {
+  color: var(--brand);
+  text-decoration: none;
+  cursor: default;
 }
 
 .extras {

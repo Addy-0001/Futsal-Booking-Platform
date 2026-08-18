@@ -25,6 +25,12 @@ const router = createRouter({
       meta: { nav: 'Takings', permission: 'payment.record' },
     },
     {
+      path: '/waitlist',
+      name: 'waitlist',
+      component: () => import('@/views/WaitlistView.vue'),
+      meta: { nav: 'Waitlist', permission: 'booking.view' },
+    },
+    {
       path: '/regulars',
       name: 'regulars',
       component: () => import('@/views/RegularsView.vue'),

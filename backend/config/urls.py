@@ -16,4 +16,5 @@ urlpatterns = [
     path("api/", include("apps.matchmaking.urls")),
     path("api/", include("apps.regulars.urls")),
     path("api/", include("apps.addons.urls")),
+    path("api/", include("apps.waitlist.urls")),
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

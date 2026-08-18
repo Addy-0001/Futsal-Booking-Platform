@@ -61,6 +61,8 @@ from apps.tournaments.services import (
     record_result,
 )
 from apps.venues.models import Court, OpeningHours, Sport, Venue
+from apps.waitlist.models import WaitlistEntry
+from apps.waitlist.services import join as join_waitlist
 
 PASSWORD = "booksal-dev-2026"
 
@@ -858,6 +860,37 @@ def seed_f10(out):
     )
 
 
+def seed_f11(out):
+    """A queue on the busiest evening slots, so demand is visible."""
+    if WaitlistEntry.objects.exists():
+        out(f"F11: {WaitlistEntry.objects.count()} waitlist entries (existing, left alone)")
+        return
+
+    players = [User.objects.by_phone(p).get() for p in PLAYER_PHONES]
+    # Queue on slots F02 already filled: a waitlist on a free slot is refused,
+    # which is the point of the feature.
+    taken = list(
+        Booking.objects.filter(
+            status=BookingStatus.CONFIRMED, start_at__gte=timezone.now()
+        ).select_related("court")[:3]
+    )
+
+    joined = 0
+    for index, booking in enumerate(taken):
+        # Two people on the first slot, one on the rest, so the demand list has
+        # something to rank.
+        for player in players[: 2 if index == 0 else 1]:
+            if booking.user_id == player.id:
+                continue
+            try:
+                join_waitlist(booking.court, booking.start_at, booking.end_at, player)
+                joined += 1
+            except DjangoValidationError:
+                continue
+
+    out(f"F11: {joined} waitlist entries on {len(taken)} taken slots")
+
+
 FEATURES = {
     "f01": seed_f01,
     "f02": seed_f02,
@@ -868,6 +901,7 @@ FEATURES = {
     "f08": seed_f08,
     "f09": seed_f09,
     "f10": seed_f10,
+    "f11": seed_f11,
 }
 
 

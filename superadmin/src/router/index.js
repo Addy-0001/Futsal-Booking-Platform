@@ -49,6 +49,12 @@ const router = createRouter({
       meta: { nav: 'People' },
     },
     {
+      path: '/waitlist',
+      name: 'waitlist',
+      component: () => import('@/views/WaitlistView.vue'),
+      meta: { nav: 'Waitlist' },
+    },
+    {
       path: '/extras',
       name: 'extras',
       component: () => import('@/views/ExtrasView.vue'),

@@ -42,7 +42,7 @@ Practically, for every feature from here on:
 
 ## Status
 
-**Phase:** F10 complete. F11-F15 are named but not specified.
+**Phase:** F11 complete. F12-F15 are named but not specified.
 
 ### Done
 
@@ -66,6 +66,8 @@ Practically, for every feature from here on:
       profiles, contact numbers behind sign-in
 - [x] **F10 Equipment and add-ons** — per-venue catalogue, ordered with a booking or at
       the counter, outside the commission base
+- [x] **F11 Waitlist** — queue on a taken slot, everyone told when it frees, first to
+      book wins
 - [x] Seed data per feature: `manage.py seed`, documented in `claude-cowork/data/`
 
 ### Not done
@@ -76,9 +78,8 @@ Practically, for every feature from here on:
 
 ### Next step
 
-Everything through F10 is built. **F11-F15 are named in `features.md` but not specified**:
-Waitlist, Reviews, Analytics, Split Payment Calculator, and Blacklisting. Write one up and
-it gets built next.
+Everything through F11 is built. **F12-F15 are named in `features.md` but not specified**:
+Reviews, Analytics, Split Payment Calculator, and Blacklisting.
 
 Known gaps worth closing early:
 
@@ -97,7 +98,7 @@ Known gaps worth closing early:
 and refuses to run with `DEBUG=False`. Every seeded account uses `booksal-dev-2026`.
 
 Per-feature data is documented in `claude-cowork/data/`, one file per feature
-(`F01`, `F02`, `F03`, `F05`, `F06`, `F07`, `F08`, `F09`, `F10`). Add a new one each time.
+(`F01`, `F02`, `F03`, `F05`, `F06`, `F07`, `F08`, `F09`, `F10`, `F11`). Add a new one each time.
 
 ## Venue and booking reference
 
@@ -248,6 +249,27 @@ offer it.
 
 Whether a match may be drawn is decided per match by `Match.is_knockout`: a group match
 may, a bracket tie may not.
+
+## Waitlist
+
+```
+GET  /api/waitlist/                       a player's own, ?open=true
+POST /api/waitlist/                       court, start_at, end_at
+POST /api/waitlist/{id}/leave/
+GET  /api/admin/venues/{id}/waitlist/     booking.view; entries + demand ranking
+GET  /api/platform/waitlist/              ?status= &venue=
+DELETE /api/platform/waitlist/{id}/       audited
+```
+
+An entry reserves nothing. `Booking.cancel()` calls `slot_freed`, which re-checks the slot
+is genuinely free and then texts **everyone** waiting on that window across the court
+family. First to book wins; no claim windows, no timers.
+
+`create_booking` calls `close_for_booking`, so whoever won the race is off the list.
+Somebody else winning leaves your entry open for the next cancellation.
+
+Queueing for a slot that is currently free is refused. Celery sweeps started slots to
+`expired` every ten minutes.
 
 ## Extras and add-ons
 
@@ -408,11 +430,13 @@ cd frontend && npm install && npm run dev     # :3000
 
 Sign in at :5174 as `9801000001` / `booksal-dev-2026`. There is no `/admin/`.
 
-Tests: `cd backend && python manage.py test --parallel 4` (529 passing; use `--parallel`,
+Tests: `cd backend && python manage.py test --parallel 4` (554 passing; use `--parallel`,
 the serial run is slow now).
 
 ## Changelog
 
+- **2026-08-18** — F11: waitlist. Queue on a taken slot; every cancel path tells
+  everyone waiting, and the first to book wins.
 - **2026-08-18** — F10: equipment and add-ons. Per-venue catalogue, ordered with a
   booking or at the counter, snapshotted prices, never commissioned.
 - **2026-08-18** — F06: regular bookings. Standing weekly slots, venue

@@ -58,6 +58,7 @@ INSTALLED_APPS = [
     'apps.matchmaking',
     'apps.regulars',
     'apps.addons',
+    'apps.waitlist',
 ]
 
 AUTH_USER_MODEL = 'accounts.User'
@@ -201,6 +202,11 @@ CELERY_BEAT_SCHEDULE = {
     "extend-regular-bookings": {
         "task": "regulars.extend",
         "schedule": 86400.0,
+    },
+    # A waitlist entry for a slot that has started is noise. Sweep it.
+    "expire-waitlist": {
+        "task": "waitlist.expire",
+        "schedule": 600.0,
     },
 }
 

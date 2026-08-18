@@ -177,6 +177,11 @@ def create_booking(
 
     notify_booking_confirmed(booking, confirm=send_confirmation)
 
+    # Whoever booked it no longer needs to be on the list for it.
+    from apps.waitlist.services import close_for_booking
+
+    close_for_booking(booking)
+
     return booking
 
 

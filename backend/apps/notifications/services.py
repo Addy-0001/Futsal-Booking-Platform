@@ -36,6 +36,8 @@ PLACEHOLDERS = {
     Event.GAME_JOIN_DECLINED: ["game", "where", "date", "time"],
     Event.GAME_LEFT: ["player", "game", "where", "date", "time", "spots"],
     Event.GAME_REMOVED: ["game", "where", "date", "time"],
+    Event.WAITLIST_JOINED: ["name", "venue", "court", "date", "time"],
+    Event.WAITLIST_SLOT_FREE: ["name", "venue", "court", "date", "time"],
 }
 
 DEFAULT_TEMPLATES = {
@@ -77,6 +79,13 @@ DEFAULT_TEMPLATES = {
         "{player} pulled out of your game at {where} on {date} {time}. {spots} spots left."
     ),
     Event.GAME_REMOVED: "You were removed from {game} at {where} on {date} {time}.",
+    Event.WAITLIST_JOINED: (
+        "You are on the list for {venue}, {court} on {date} at {time}. "
+        "We will text you if it frees up."
+    ),
+    Event.WAITLIST_SLOT_FREE: (
+        "{court} at {venue} is free on {date} at {time}. First to book gets it."
+    ),
 }
 
 

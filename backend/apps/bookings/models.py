@@ -109,6 +109,12 @@ class Booking(TimeRange):
         else:
             cancel_reminder(self)
 
+        # The slot just came back on the market. Anyone queueing for it wants to
+        # know, and every cancel path routes through here.
+        from apps.waitlist.services import slot_freed
+
+        slot_freed(self.court, self.start_at, self.end_at)
+
     @property
     def amount_paid(self):
         return self.payments.aggregate(total=Sum("amount"))["total"] or Decimal("0.00")
