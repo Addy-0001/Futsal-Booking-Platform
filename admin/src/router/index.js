@@ -25,6 +25,12 @@ const router = createRouter({
       meta: { nav: 'Takings', permission: 'payment.record' },
     },
     {
+      path: '/analytics',
+      name: 'analytics',
+      component: () => import('@/views/AnalyticsView.vue'),
+      meta: { nav: 'Analytics', permission: 'analytics.view' },
+    },
+    {
       path: '/reviews',
       name: 'reviews',
       component: () => import('@/views/ReviewsView.vue'),

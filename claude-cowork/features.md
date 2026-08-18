@@ -427,8 +427,34 @@ A post-game prompt for players to rate the court quality, lighting, and amenitie
 
 **Deferred:** photos on reviews, helpfulness voting, and replying to a reply.
 
-## F13 — Venue Analytics Dashboard
+## F13 — Venue Analytics Dashboard [x] DONE 2026-08-18
 Visual reporting for venue owners to track peak booking times, historical revenue trends, and identify their most loyal players.
+
+**Decisions:**
+- **No models.** Every figure is derived at read time from bookings, payments, add-ons and
+  reviews. A stored report can drift from the ledger it describes; a computed one cannot.
+- **A no-show is not a cancellation.** The pitch was held, so it counts as played and is
+  reported separately.
+- **Walk-ins are excluded from the loyal list** — a booking with no account has nobody to
+  thank.
+- **The window is clamped to 7–365 days**, because an unbounded one would let anyone with
+  the permission scan the whole table.
+- **Behind `analytics.view`**, which already existed and is owner/manager by default.
+
+| Surface | Status | What shipped |
+|---|---|---|
+| backend | `[x]` | Headline figures, weekday × hour peak grid, 12-week revenue trend, loyal players, court use, platform-wide overview, 25 tests |
+| admin | `[x]` | Dashboard with a selectable window, shaded heat grid naming the busiest slot, weekly revenue bars, loyal players and court use |
+| superadmin | `[x]` | Every venue side by side, with cancellation rate and share-booked-through-Booksal flagged |
+| frontend | `[-]` | Reporting is for venues and operators, not players |
+
+**Cancellation rate is `cancelled / (played + cancelled)`** — the rate a venue actually
+feels, not a share of all rows.
+
+**Via Booksal** is the share of games with `source=online`. It is on the platform view too,
+because it is the number that justifies the commission.
+
+**Deferred:** CSV export, comparison against the previous period, and per-sport breakdowns.
 
 ## F14 — Split Payment Calculator
 Since players often pool money at the venue, a quick POS calculator for venue staff to split the final bill evenly among players or handle "loser pays" dynamics.
