@@ -37,6 +37,15 @@ from apps.tournaments.models import (
     Tournament,
     TournamentStatus,
 )
+from apps.matchmaking.models import (
+    FreeAgent,
+    GameJoin,
+    GameListing,
+    JoinPolicy,
+    ListingStatus,
+    SkillLevel,
+)
+from apps.matchmaking.services import join as join_game
 from apps.tournaments.services import generate_fixtures, record_result
 from apps.venues.models import Court, OpeningHours, Sport, Venue
 
@@ -559,6 +568,96 @@ def seed_f08(out):
     )
 
 
+def seed_f09(out):
+    """A board with games in every state, and a few free agents."""
+    if GameListing.objects.exists():
+        out(f"F09: {GameListing.objects.count()} listings (existing, left alone)")
+        return
+
+    futsal = Sport.objects.get(name="Futsal")
+    bhaktapur = Venue.objects.get(slug="bhaktapur-futsal")
+    dhanyentari = Venue.objects.get(slug="dhanyentari-futsal")
+
+    sabin = User.objects.by_phone("9802400001").get()
+    prakriti = User.objects.by_phone("9802400002").get()
+    bibek = User.objects.by_phone("9741500001").get()
+    now = timezone.now()
+
+    # Instant join, one spot already taken, so the counter is not at zero.
+    friday = GameListing.objects.create(
+        host=sabin,
+        sport=futsal,
+        title="Need 2 for Friday evening",
+        venue=bhaktapur,
+        starts_at=now + timedelta(days=2, hours=4),
+        spots_needed=3,
+        cost_per_head=Decimal("250"),
+        level=SkillLevel.CASUAL,
+        notes="Friendly game, all welcome. We are 5, need 3 more.",
+    )
+    join_game(friday, prakriti)
+
+    # Approval, with someone waiting, so the host has something to decide.
+    competitive = GameListing.objects.create(
+        host=bibek,
+        sport=futsal,
+        title="Competitive 5-a-side, Sunday",
+        venue=dhanyentari,
+        starts_at=now + timedelta(days=4, hours=3),
+        spots_needed=2,
+        cost_per_head=Decimal("300"),
+        level=SkillLevel.COMPETITIVE,
+        join_policy=JoinPolicy.APPROVAL,
+        notes="Decent standard please. Message before joining.",
+    )
+    join_game(competitive, prakriti, "Played league last season.")
+
+    # No venue on Booksal, just an area.
+    GameListing.objects.create(
+        host=prakriti,
+        sport=futsal,
+        title="Anyone free in Koteshwor tomorrow?",
+        area="Koteshwor",
+        starts_at=now + timedelta(days=1, hours=5),
+        spots_needed=4,
+        level=SkillLevel.ANY,
+        notes="Ground not booked yet, sorting it once we have numbers.",
+    )
+
+    # Already kicked off, so the board shows an expired one too.
+    GameListing.objects.create(
+        host=sabin,
+        sport=futsal,
+        title="Last night's game",
+        venue=bhaktapur,
+        starts_at=now - timedelta(days=1),
+        spots_needed=2,
+        status=ListingStatus.EXPIRED,
+    )
+
+    agents = [
+        (bibek, "Bhaktapur, Thimi", "Tuesday and Thursday evenings", "Defence",
+         SkillLevel.INTERMEDIATE),
+        (prakriti, "Kathmandu, Koteshwor", "Weekends, any time", "Anywhere",
+         SkillLevel.CASUAL),
+    ]
+    for player, areas, availability, position, level in agents:
+        agent = FreeAgent.objects.create(
+            player=player,
+            areas=areas,
+            availability=availability,
+            position=position,
+            level=level,
+            note="Happy to fill in at short notice.",
+        )
+        agent.sports.add(futsal)
+
+    out(
+        f"F09: {GameListing.objects.count()} listings, "
+        f"{GameJoin.objects.count()} joins, {FreeAgent.objects.count()} free agents"
+    )
+
+
 FEATURES = {
     "f01": seed_f01,
     "f02": seed_f02,
@@ -566,6 +665,7 @@ FEATURES = {
     "f05": seed_f05,
     "f07": seed_f07,
     "f08": seed_f08,
+    "f09": seed_f09,
 }
 
 
@@ -591,6 +691,9 @@ class Command(BaseCommand):
             raise CommandError(f"Unknown feature(s): {', '.join(sorted(unknown))}")
 
         if opts["fresh"]:
+            GameJoin.objects.all().delete()
+            GameListing.objects.all().delete()
+            FreeAgent.objects.all().delete()
             Match.objects.all().delete()
             Team.objects.all().delete()
             Tournament.objects.all().delete()

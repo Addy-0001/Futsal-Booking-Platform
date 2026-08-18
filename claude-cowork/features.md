@@ -224,8 +224,39 @@ reach "finished".
 **Deferred:** group stages, third-place playoffs, and per-player statistics (the roster is
 free text by choice).
 
-## F09 — Player Matchmaking (Free Agent Board): 
+## F09 — Player Matchmaking (Free Agent Board) [x] DONE 2026-08-18
 A system allowing incomplete teams to broadcast that they need extra players, or solo players to find and join open games.
+
+**Decisions:**
+- **Standalone posts**, not tied to a booking. A listing names a venue or an area for
+  discovery, but reserves nothing. *Consequence to watch:* a host can advertise a slot
+  they never booked, and nothing here will catch it.
+- **Join policy is per listing.** The host picks instant (first come, first served) or
+  approval when posting.
+- **Host's phone is on the listing**, so people can actually arrange the game. Shown to
+  signed-in users only, so numbers are not scraped or indexed. Say the word if you want
+  it fully public.
+- **Free agent profiles**: solo players advertise availability so hosts can find them.
+- Listings close themselves once their kick-off time passes.
+
+| Surface | Status | What shipped |
+|---|---|---|
+| backend | `[x]` | GameListing / GameJoin / FreeAgent models, per-listing join policy, race-safe joining, six notification events, Celery sweep for expiry, public + platform APIs, 50 tests |
+| superadmin | `[x]` | Player board: every listing including expired and closed, joins per game, free agent register, audited takedown |
+| admin | `[-]` | A standalone post reserves nothing, so there is nothing for a venue to manage |
+| frontend | `[x]` | `/games` board with games and free-agent tabs, post-a-game sheet, join or request to join, host approve/decline, `/account/free-agent` profile |
+
+**A listing reserves nothing.** It is a noticeboard post, so the conflict engine never sees
+it and a host can advertise a slot they never booked.
+
+**Pending never holds a spot.** Only an accepted join counts, and the spot count is re-read
+at join time so two people cannot take the same last place.
+
+**Expiry is swept, not computed on read**, so a request arriving a second after kick-off
+cannot join a stale row.
+
+**Deferred:** in-app chat (numbers are the point here), skill ratings, and recurring
+"same crowd every Friday" groups.
 
 ## F10 — Equipment Rental and Add-ons
 An extension of the booking/pricing flow that lets players reserve bibs, futsal boots, or pre-order water and beverages.

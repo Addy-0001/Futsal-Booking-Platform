@@ -20,6 +20,12 @@ class Event(models.TextChoices):
     REGULAR_REQUESTED = "regular.requested", "Regular booking requested"
     REGULAR_APPROVED = "regular.approved", "Regular booking approved"
     REGULAR_REJECTED = "regular.rejected", "Regular booking rejected"
+    GAME_JOINED = "game.joined", "Someone joined your game"
+    GAME_JOIN_REQUEST = "game.join_request", "Someone asked to join your game"
+    GAME_JOIN_APPROVED = "game.join_approved", "You are in the game"
+    GAME_JOIN_DECLINED = "game.join_declined", "Game request declined"
+    GAME_LEFT = "game.left", "A player pulled out"
+    GAME_REMOVED = "game.removed", "Removed from a game"
 
 
 class Channel(models.TextChoices):

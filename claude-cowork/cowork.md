@@ -42,7 +42,7 @@ Practically, for every feature from here on:
 
 ## Status
 
-**Phase:** F08 complete. F06 is the next unbuilt feature.
+**Phase:** F09 complete. F06 is the next unbuilt feature.
 
 ### Done
 
@@ -60,6 +60,8 @@ Practically, for every feature from here on:
       editable templates, scheduled reminders, OTP
 - [x] **F08 Tournaments and leagues** — knockout brackets, round-robin leagues, fixtures
       that hold real court time, entry fees
+- [x] **F09 Player board** — open-game listings, instant or approval joining, free agent
+      profiles, contact numbers behind sign-in
 - [x] Seed data per feature: `manage.py seed`, documented in `claude-cowork/data/`
 
 ### Not done
@@ -91,7 +93,7 @@ Known gaps worth closing early:
 and refuses to run with `DEBUG=False`. Every seeded account uses `booksal-dev-2026`.
 
 Per-feature data is documented in `claude-cowork/data/`, one file per feature
-(`F01`, `F02`, `F03`, `F05`, `F07`, `F08`). Add a new one each time.
+(`F01`, `F02`, `F03`, `F05`, `F07`, `F08`, `F09`). Add a new one each time.
 
 ## Venue and booking reference
 
@@ -229,6 +231,34 @@ on the day).
 Knockout byes go to the top seeds and are stored as walkovers. Regenerating or deleting
 a tournament releases every court it held.
 
+## Player board
+
+```
+GET  /api/games/                          open listings, ?sport= &venue= &area= &date=
+POST /api/games/                          signed in; host is the caller
+GET  /api/games/{id}/                     detail; host also sees pending requests
+POST /api/games/{id}/join/                instant join, or a request if policy is approval
+POST /api/games/{id}/leave/               frees the spot
+POST /api/games/{id}/close/               host only
+POST /api/games/joins/{id}/decide/        host only: accept or decline
+GET  /api/free-agents/                    ?sport= &area=
+PUT  /api/free-agents/me/                 own profile, upsert
+
+GET  /api/platform/games/                 everything, including expired and closed
+POST /api/platform/games/{id}/takedown/   audited
+GET  /api/platform/free-agents/
+```
+
+A listing **reserves nothing** — it names a venue or an area for discovery, but the
+conflict engine never sees it. Deliberate: the alternative was tying every post to a real
+booking.
+
+Phone numbers are on listings but only for signed-in users, so the board cannot be
+scraped. Only the host sees a joined player's number.
+
+`join_policy` is per listing: `instant` (first come) or `approval` (pending holds no
+spot). Celery beat expires started listings every five minutes.
+
 ## Notifications
 
 ```
@@ -288,11 +318,17 @@ cd frontend && npm install && npm run dev     # :3000
 
 Sign in at :5174 as `9801000001` / `booksal-dev-2026`. There is no `/admin/`.
 
-Tests: `cd backend && python manage.py test --parallel 4` (331 passing; use `--parallel`,
+Tests: `cd backend && python manage.py test --parallel 4` (381 passing; use `--parallel`,
 the serial run is slow now).
 
 ## Changelog
 
+- **2026-08-18** — F09: player board. Open-game listings that reserve nothing, per-listing
+  join policy, free agent profiles, numbers behind sign-in.
+- **2026-08-17** — F08: tournaments and leagues, fixtures holding real court time.
+- **2026-08-17** — F07: SMS with pluggable backends, editable templates, reminders, OTP.
+- **2026-08-17** — F05: commission ledger, invoices, venue statement.
+- **2026-08-17** — F04: superadmin becomes the only admin surface; Django admin removed.
 - **2026-08-17** — F03: added fixed-price rules alongside multiplier surcharges.
 - **2026-08-17** — F03: pricing brackets with stacking surcharges, payment ledger, cash-up.
 - **2026-08-17** — F02 UIs: admin schedule grid, public booking flow, platform oversight.

@@ -13,4 +13,5 @@ urlpatterns = [
     path("api/", include("apps.billing.urls")),
     path("api/", include("apps.notifications.urls")),
     path("api/", include("apps.tournaments.urls")),
+    path("api/", include("apps.matchmaking.urls")),
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

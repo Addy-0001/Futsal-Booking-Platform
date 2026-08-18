@@ -28,6 +28,12 @@ PLACEHOLDERS = {
     Event.REGULAR_REQUESTED: ["name", "venue", "court", "weekday", "time"],
     Event.REGULAR_APPROVED: ["name", "venue", "court", "weekday", "time"],
     Event.REGULAR_REJECTED: ["name", "venue", "court", "weekday", "time", "reason"],
+    Event.GAME_JOINED: ["player", "game", "where", "date", "time", "spots"],
+    Event.GAME_JOIN_REQUEST: ["player", "game", "where", "date", "time"],
+    Event.GAME_JOIN_APPROVED: ["game", "where", "date", "time", "host"],
+    Event.GAME_JOIN_DECLINED: ["game", "where", "date", "time"],
+    Event.GAME_LEFT: ["player", "game", "where", "date", "time", "spots"],
+    Event.GAME_REMOVED: ["game", "where", "date", "time"],
 }
 
 DEFAULT_TEMPLATES = {
@@ -49,6 +55,20 @@ DEFAULT_TEMPLATES = {
     Event.REGULAR_REJECTED: (
         "Your regular {weekday} {time} request at {venue} was declined. {reason}"
     ),
+    Event.GAME_JOINED: (
+        "{player} joined your game at {where} on {date} {time}. {spots} spots left."
+    ),
+    Event.GAME_JOIN_REQUEST: (
+        "{player} wants to join your game at {where} on {date} {time}. Approve or decline."
+    ),
+    Event.GAME_JOIN_APPROVED: (
+        "You are in: {game} at {where}, {date} {time}. Host is {host}."
+    ),
+    Event.GAME_JOIN_DECLINED: "Your request to join {game} at {where} was declined.",
+    Event.GAME_LEFT: (
+        "{player} pulled out of your game at {where} on {date} {time}. {spots} spots left."
+    ),
+    Event.GAME_REMOVED: "You were removed from {game} at {where} on {date} {time}.",
 }
 
 

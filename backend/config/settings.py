@@ -55,6 +55,7 @@ INSTALLED_APPS = [
     'apps.billing',
     'apps.notifications',
     'apps.tournaments',
+    'apps.matchmaking',
 ]
 
 AUTH_USER_MODEL = 'accounts.User'
@@ -188,6 +189,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "notifications.sweep",
         # Reminders are hours out, so a two-minute sweep is plenty precise.
         "schedule": 120.0,
+    },
+    "expire-game-listings": {
+        "task": "matchmaking.expire",
+        "schedule": 300.0,
     },
 }
 

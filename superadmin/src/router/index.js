@@ -49,6 +49,12 @@ const router = createRouter({
       meta: { nav: 'People' },
     },
     {
+      path: '/board',
+      name: 'board',
+      component: () => import('@/views/BoardView.vue'),
+      meta: { nav: 'Player board' },
+    },
+    {
       path: '/support',
       name: 'support',
       component: () => import('@/views/TicketsView.vue'),
